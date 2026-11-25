@@ -583,6 +583,10 @@ enum class Publisher : std::uint16_t {
   XhkgOmdcXhkg = 154,
   // HKEX - Hong Kong Futures Exchange (Unreleased)
   XhkfOmddXhkf = 155,
+  // HKEX - Hong Kong Securities Exchange - Off-Market Trades (Unreleased)
+  XhkgOmdcXoff = 156,
+  // HKEX - Hong Kong Futures Exchange - Off-Market Trades (Unreleased)
+  XhkfOmddXoff = 157,
 };
 
 // Get a Publisher's Venue.

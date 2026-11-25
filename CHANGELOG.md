@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.71.0 - TBD
+
+### Enhancements
+- Added off-exchange publishers for HKEX
+
 ## 0.70.0 - 2026-11-24
 
 ### Enhancements
