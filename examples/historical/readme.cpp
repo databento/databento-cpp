@@ -8,7 +8,7 @@
 namespace db = databento;
 
 int main() {
-  auto client = db::Historical::Builder().SetKey("$YOUR_API_KEY").Build();
+  auto client = db::Historical::Builder().SetKeyFromEnv().Build();
   auto store =
       client.TimeseriesGetRange("GLBX.MDP3", {"2022-06-10T14:30", "2022-06-10T14:40"},
                                 {"ESM2", "NQZ2"}, db::Schema::Trades);
