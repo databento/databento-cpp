@@ -10,6 +10,7 @@
 #include "databento/detail/buffer.hpp"
 #include "databento/detail/dbn_fsm.hpp"
 #include "databento/enums.hpp"
+#include "databento/exceptions.hpp"
 #include "databento/record.hpp"
 
 namespace databento::detail::tests {
@@ -124,5 +125,16 @@ TEST_P(DbnFsmTests, TestSecondRefillMidBatchKeepsRecords) {
   Refill(RecordEnd(11), RecordEnd(kRecordCount));
   Drain();
   ExpectAllRecords();
+}
+
+TEST(DbnFsmPolicyTests, TestV4PoliciesFailOnMetadata) {
+  Buffer metadata{};
+  DbnEncoder::EncodeMetadata(Metadata{}, &metadata);
+  for (const auto policy :
+       {VersionUpgradePolicy::UpgradeToV4, VersionUpgradePolicy::ExpectV4}) {
+    DbnFsm fsm{policy};
+    fsm.WriteAll(metadata.ReadBegin(), metadata.ReadCapacity());
+    EXPECT_THROW(fsm.Process(), DbnResponseError) << ToString(policy);
+  }
 }
 }  // namespace databento::detail::tests

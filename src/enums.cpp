@@ -822,6 +822,12 @@ const char* ToString(VersionUpgradePolicy version_upgrade_policy) {
     case VersionUpgradePolicy::UpgradeToV3: {
       return "UpgradeToV3";
     }
+    case VersionUpgradePolicy::UpgradeToV4: {
+      return "UpgradeToV4";
+    }
+    case VersionUpgradePolicy::ExpectV4: {
+      return "ExpectV4";
+    }
     default: {
       return "Unknown";
     }

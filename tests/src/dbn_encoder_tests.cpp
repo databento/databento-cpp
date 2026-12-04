@@ -111,4 +111,19 @@ TEST(DbnEncoderTests, TestEncodeRecordWithTsOutPreservesTsOut) {
   EXPECT_EQ(decoded.rec, orig.rec);
   EXPECT_EQ(decoded.ts_out, ts_out);
 }
+
+TEST(DbnEncoderTests, TestEncodeRecordRejectsCopyShorterThanHeader) {
+  const WithTsOut<Mbp1Msg> with_ts_out{
+      Mbp1Msg{
+          {sizeof(Mbp1Msg) / RecordHeader::kLengthMultiplier, RType::Mbp1, {}, {}, {}}},
+      UnixNanos{std::chrono::nanoseconds{1658960170000000000}}};
+  // The copy keeps the header `length` that counts `ts_out`
+  const Mbp1Msg copy = with_ts_out.rec;
+
+  detail::Buffer io{};
+  DbnEncoder encoder{Metadata{}, &io};
+  const auto metadata_len = io.ReadCapacity();
+  EXPECT_THROW(encoder.EncodeRecord(copy), InvalidArgumentError);
+  EXPECT_EQ(io.ReadCapacity(), metadata_len);
+}
 }  // namespace databento::tests

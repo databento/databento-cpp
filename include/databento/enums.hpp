@@ -647,8 +647,8 @@ using tri_state::TriState;
 
 // How to handle decoding DBN data from other versions.
 enum class VersionUpgradePolicy : std::uint8_t {
-  // Decode data from all supported versions (less than or equal to
-  // `DBN_VERSION`) as-is.
+  // Decode data from all supported versions as-is, without converting
+  // between them.
   AsIs = 1,
   // Decode and convert data from DBN versions prior to version 2 to that version.
   // Attempting to decode data from newer versions will fail.
@@ -657,6 +657,11 @@ enum class VersionUpgradePolicy : std::uint8_t {
   // Attempting to decode data from newer versions (when they're introduced) will
   // fail.
   UpgradeToV3 = 3,
+  // Decode and convert data from DBN versions prior to version 4 to that version.
+  // The decoder transforms every record, because version 4 widens the record header.
+  UpgradeToV4 = 4,
+  // Decode only DBN version 4 data and return an error for older input.
+  ExpectV4 = 5,
 };
 
 // An error code from the live subscription gateway.

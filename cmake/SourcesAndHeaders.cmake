@@ -40,6 +40,8 @@ set(headers
   include/databento/v1.hpp
   include/databento/v2.hpp
   include/databento/v3.hpp
+  include/databento/v4.hpp
+  include/databento/v4/fields.hpp
   include/databento/with_ts_out.hpp
   src/detail/http_stream_reader.hpp
   src/detail/stream_op_helper.hpp
@@ -82,4 +84,5 @@ set(sources
   src/symbology.cpp
   src/v1.cpp
   src/v2.cpp
+  src/v4.cpp
 )

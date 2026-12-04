@@ -4,6 +4,11 @@
 
 ### Enhancements
 - Added off-exchange publishers for HKEX
+- Upgraded libdbn_c version to 0.77.0
+
+### Bug fixes
+- Fixed `DbnEncoder::EncodeRecord()` reading past a record struct whose header length
+  is longer than the struct, e.g. a copy of a record with `ts_out`
 
 ## 0.70.0 - 2026-11-24
 
