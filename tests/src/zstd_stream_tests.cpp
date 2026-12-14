@@ -1,14 +1,17 @@
 #include <gtest/gtest.h>
+#include <zstd.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "databento/compat.hpp"
 #include "databento/detail/buffer.hpp"
 #include "databento/detail/zstd_stream.hpp"
 #include "databento/enums.hpp"
+#include "databento/exceptions.hpp"
 #include "databento/file_stream.hpp"
 
 namespace databento::detail::tests {
@@ -94,5 +97,37 @@ TEST(ZstdStreamTests, TestDecodeTimeout) {
 
   EXPECT_EQ(result.read_size, 0);
   EXPECT_EQ(result.status, IReadable::Status::Timeout);
+}
+
+TEST(ZstdStreamTests, TestReadExactTruncatedFrame) {
+  const std::string data(4096, 'x');
+  detail::Buffer compressed;
+  {
+    ZstdCompressStream compressor{&compressed};
+    compressor.WriteAll(reinterpret_cast<const std::byte*>(data.data()), data.size());
+  }
+  auto truncated = std::make_unique<detail::Buffer>();
+  truncated->WriteAll(compressed.ReadBegin(), 8);
+  ZstdDecodeStream target{std::move(truncated)};
+
+  std::vector<std::byte> res(data.size());
+  EXPECT_THROW(target.ReadExact(res.data(), res.size()), DbnResponseError);
+}
+
+TEST(ZstdStreamTests, TestReadExactAcrossFramesWithoutChecksum) {
+  const std::string data = "DBNframe";
+  std::vector<std::byte> frames(2 * ::ZSTD_compressBound(data.size() / 2));
+  std::size_t frames_size{};
+  for (std::size_t offset = 0; offset < data.size(); offset += data.size() / 2) {
+    frames_size += ::ZSTD_compress(&frames[frames_size], frames.size() - frames_size,
+                                   &data[offset], data.size() / 2, 1);
+  }
+  auto input = std::make_unique<detail::Buffer>();
+  input->WriteAll(frames.data(), frames_size);
+  ZstdDecodeStream target{std::move(input)};
+
+  std::string res(data.size(), '\0');
+  target.ReadExact(reinterpret_cast<std::byte*>(res.data()), res.size());
+  EXPECT_EQ(res, data);
 }
 }  // namespace databento::detail::tests

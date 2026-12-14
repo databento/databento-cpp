@@ -9,6 +9,8 @@
 ### Bug fixes
 - Fixed `DbnEncoder::EncodeRecord()` reading past a record struct whose header length
   is longer than the struct, e.g. a copy of a record with `ts_out`
+- Fixed a hang when decoding Zstd-compressed DBN input that ends before the DBN
+  prefix
 
 ## 0.70.0 - 2026-11-24
 
