@@ -7,6 +7,9 @@
 - Upgraded libdbn_c version to 0.77.0
 
 ### Bug fixes
+- Fixed `LiveBlocking` and `LiveThreaded` not logging gateway `ErrorMsg` and `SystemMsg`
+  records as added in 0.58.0. Heartbeats log at debug level, slow reader warnings at
+  warning level, and errors at error level
 - Fixed `DbnEncoder::EncodeRecord()` reading past a record struct whose header length
   is longer than the struct, e.g. a copy of a record with `ts_out`
 - Fixed a hang when decoding Zstd-compressed DBN input that ends before the DBN

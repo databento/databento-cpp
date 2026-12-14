@@ -275,6 +275,7 @@ const databento::Record* LiveBlocking::NextRecord(std::chrono::milliseconds time
 const databento::Record* LiveBlocking::TryNextRecord() {
   switch (fsm_.Process()) {
     case detail::DbnFsm::Status::Record: {
+      LogRecord();
       return &fsm_.LastRecord();
     }
     case detail::DbnFsm::Status::Metadata: {
@@ -588,31 +589,29 @@ void LiveBlocking::LogSystemRecord() const {
 
   if (fsm_.LastRecord().Size() >= sizeof(SystemMsg)) {
     const auto& system = fsm_.LastRecord().Get<SystemMsg>();
+    LogLevel level{};
     switch (system.code) {
       case SystemCode::Heartbeat: {
         log_heartbeat();
-        break;
+        return;
       }
       case SystemCode::EndOfInterval: {
-        if (log_receiver_->ShouldLog(LogLevel::Debug)) {
-          ss << kMethodName << " Received: " << system.Msg();
-          log_receiver_->Receive(LogLevel::Debug, ss.str());
-        }
+        level = LogLevel::Debug;
         break;
       }
       case SystemCode::SlowReaderWarning: {
-        ss << kMethodName << " Received: " << system.Msg();
-        log_receiver_->Receive(LogLevel::Warning, ss.str());
+        level = LogLevel::Warning;
         break;
       }
       default: {
-        if (log_receiver_->ShouldLog(LogLevel::Info)) {
-          ss << kMethodName << " Received system message with code: " << system.code
-             << " and message: " << system.Msg();
-          log_receiver_->Receive(LogLevel::Info, ss.str());
-        }
+        level = LogLevel::Info;
         break;
       }
+    }
+    if (log_receiver_->ShouldLog(level)) {
+      ss << kMethodName << " Received system message with code: " << system.code
+         << " and message: " << system.Msg();
+      log_receiver_->Receive(level, ss.str());
     }
   } else {
     // v1 path with explicit UpgradePolicy::AsIs
@@ -631,14 +630,14 @@ void LiveBlocking::LogErrorRecord() const {
   static constexpr auto kMethodName = "[LiveBlocking::LogErrorRecord]";
 
   std::ostringstream ss;
-  ss << kMethodName << ' ';
+  ss << kMethodName;
   if (fsm_.LastRecord().Size() >= sizeof(ErrorMsg)) {
     const auto& error = fsm_.LastRecord().Get<ErrorMsg>();
-    ss << " Received error with code: " << error.code << ", message:" << error.Err()
-       << ", and is_last: " << static_cast<std::uint16_t>(error.is_last);
+    ss << " Received error with code: " << error.code
+       << " and message: " << error.Err();
   } else {
     const auto& error = fsm_.LastRecord().Get<v1::ErrorMsg>();
-    ss << " Received error with message:" << error.Err();
+    ss << " Received error with message: " << error.Err();
   }
   log_receiver_->Receive(LogLevel::Error, ss.str());
 }
