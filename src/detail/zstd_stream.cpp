@@ -29,7 +29,13 @@ ZstdDecodeStream::ZstdDecodeStream(std::unique_ptr<IReadable> input,
 void ZstdDecodeStream::ReadExact(std::byte* buffer, std::size_t length) {
   std::size_t size{};
   do {
-    size += ReadSome(&buffer[size], length - size);
+    const auto read_size = ReadSome(&buffer[size], length - size);
+    if (read_size == 0) {
+      // The input stream ended before the frame did, so no further progress is
+      // possible. `ReadSome` only returns 0 at end of stream.
+      break;
+    }
+    size += read_size;
   } while (size < length && read_suggestion_ != 0);
   // check for end of stream without obtaining `length` bytes
   if (size < length) {

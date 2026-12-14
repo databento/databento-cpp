@@ -1,14 +1,18 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "databento/compat.hpp"
 #include "databento/detail/buffer.hpp"
 #include "databento/detail/zstd_stream.hpp"
 #include "databento/enums.hpp"
+#include "databento/exceptions.hpp"
 #include "databento/file_stream.hpp"
 
 namespace databento::detail::tests {
@@ -94,5 +98,55 @@ TEST(ZstdStreamTests, TestDecodeTimeout) {
 
   EXPECT_EQ(result.read_size, 0);
   EXPECT_EQ(result.status, IReadable::Status::Timeout);
+}
+
+// Mock IReadable that serves a truncated zstd frame and then reports EOF
+class TruncatedStreamReader : public IReadable {
+ public:
+  explicit TruncatedStreamReader(std::vector<std::byte> data)
+      : data_{std::move(data)} {}
+
+  void ReadExact(std::byte*, std::size_t) override {
+    throw std::runtime_error{"TruncatedStreamReader does not support ReadExact"};
+  }
+  std::size_t ReadSome(std::byte* buffer, std::size_t max_length) override {
+    const auto read_size = std::min(max_length, data_.size() - pos_);
+    std::copy(data_.begin() + static_cast<std::ptrdiff_t>(pos_),
+              data_.begin() + static_cast<std::ptrdiff_t>(pos_ + read_size), buffer);
+    pos_ += read_size;
+    return read_size;
+  }
+  Result ReadSome(std::byte* buffer, std::size_t max_length,
+                  std::chrono::milliseconds) override {
+    const auto read_size = ReadSome(buffer, max_length);
+    return {read_size, read_size > 0 ? Status::Ok : Status::Closed};
+  }
+
+ private:
+  std::vector<std::byte> data_;
+  std::size_t pos_ = 0;
+};
+
+TEST(ZstdStreamTests, TestReadExactTruncatedStream) {
+  // Compress enough data that the first few frame bytes can't end the frame
+  detail::Buffer compressed;
+  {
+    const std::string test_data(4096, 'x');
+    ZstdCompressStream compressor{&compressed};
+    compressor.WriteAll(reinterpret_cast<const std::byte*>(test_data.data()),
+                        test_data.size());
+  }
+  std::vector<std::byte> full_frame(compressed.ReadCapacity());
+  std::copy(compressed.ReadBegin(), compressed.ReadEnd(), full_frame.begin());
+
+  // Serve only a small prefix of the frame, then EOF
+  constexpr std::size_t kTruncatedLen = 8;
+  ZstdDecodeStream target{
+      std::make_unique<TruncatedStreamReader>(std::vector<std::byte>{
+          full_frame.begin(),
+          full_frame.begin() + static_cast<std::ptrdiff_t>(kTruncatedLen)})};
+
+  std::vector<std::byte> out(4096);
+  EXPECT_THROW(target.ReadExact(out.data(), out.size()), databento::DbnResponseError);
 }
 }  // namespace databento::detail::tests
