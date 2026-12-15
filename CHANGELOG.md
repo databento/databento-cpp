@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.71.0 - TBD
+## 0.71.0 - 2026-12-15
 
 ### Enhancements
 - Added off-exchange publishers for HKEX
-- Upgraded libdbn_c version to 0.77.0
+- Upgraded libdbn_c version to 0.78.0
+- Upgraded default cpp-httplib version to 0.70.0
+- Upgraded default date version to 3.0.6
 
 ### Bug fixes
 - Fixed `LiveBlocking` and `LiveThreaded` not logging gateway `ErrorMsg` and `SystemMsg`
