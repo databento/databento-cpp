@@ -2,7 +2,7 @@
 
 #include "databento/detail/scoped_thread.hpp"
 
-namespace databento::detail ::test {
+namespace databento::detail::test {
 TEST(ScopedThreadTests, CtorSimple) {
   bool flag = false;
   {

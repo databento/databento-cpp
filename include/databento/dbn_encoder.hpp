@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>  // size_t
 #include <cstdint>  // uint32_t
 
 #include "databento/dbn.hpp"  // Metadata
@@ -19,6 +20,7 @@ class DbnEncoder {
   void EncodeRecord(const R& record) {
     static_assert(has_header<R>::value,
                   "must be a DBN record struct with an `hd` RecordHeader field");
+    CheckRecordSize(sizeof(R), record.hd.Size());
     // Safe to cast away const as EncodeRecord will not modify data
     const Record rec{const_cast<RecordHeader*>(&record.hd)};
     EncodeRecord(rec);
@@ -27,6 +29,7 @@ class DbnEncoder {
   void EncodeRecord(const WithTsOut<R> record) {
     static_assert(has_header<R>::value,
                   "must be a DBN record struct with an `hd` RecordHeader field");
+    CheckRecordSize(sizeof(record), record.rec.hd.Size());
     // Safe to cast away const as EncodeRecord will not modify data
     const Record rec{const_cast<RecordHeader*>(&record.rec.hd)};
     EncodeRecord(rec);
@@ -35,6 +38,7 @@ class DbnEncoder {
 
  private:
   static std::pair<std::uint32_t, std::uint32_t> CalcLength(const Metadata& metadata);
+  static void CheckRecordSize(std::size_t struct_size, std::size_t record_size);
 
   IWritable* output_;
 };

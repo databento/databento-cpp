@@ -420,6 +420,56 @@ TEST_F(LiveBlockingTests, TestNextRecord) {
   }
 }
 
+TEST_F(LiveBlockingTests, TestLogsSystemAndErrorRecords) {
+  constexpr auto kTsOut = false;
+  SystemMsg heartbeat{DummyHeader<SystemMsg>(RType::System), {}, SystemCode::Heartbeat};
+  std::strncpy(heartbeat.msg.data(), "Heartbeat", heartbeat.msg.size());
+  SystemMsg slow_reader{
+      DummyHeader<SystemMsg>(RType::System), {}, SystemCode::SlowReaderWarning};
+  std::strncpy(slow_reader.msg.data(),
+               "Warning: slow reading, not keeping pace with trades data",
+               slow_reader.msg.size());
+  ErrorMsg error{
+      DummyHeader<ErrorMsg>(RType::Error), {}, ErrorCode::SymbolResolutionFailed, 1};
+  std::strncpy(error.err.data(), "Failed to resolve symbol: ESZ9", error.err.size());
+  const mock::MockLsgServer mock_server{
+      dataset::kGlbxMdp3, kTsOut,
+      [&heartbeat, &slow_reader, &error](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        self.Start();
+        self.SendRecord(heartbeat);
+        self.SendRecord(slow_reader);
+        self.SendRecord(error);
+      }};
+  std::vector<std::pair<LogLevel, std::string>> logs;
+  mock::MockLogReceiver logger{LogLevel::Debug,
+                               [&logs](auto, LogLevel level, const std::string& msg) {
+                                 logs.emplace_back(level, msg);
+                               }};
+
+  LiveBlocking target = builder_.SetLogReceiver(&logger)
+                            .SetDataset(dataset::kGlbxMdp3)
+                            .SetSendTsOut(kTsOut)
+                            .SetAddress(kLocalhost, mock_server.Port())
+                            .BuildBlocking();
+  target.Start();
+  logs.clear();
+  for (std::size_t i = 0; i < 3; ++i) {
+    target.NextRecord();
+  }
+  const std::vector<std::pair<LogLevel, std::string>> expected{
+      {LogLevel::Debug, "[LiveBlocking::LogSystemRecord] Received gateway heartbeat"},
+      {LogLevel::Warning,
+       "[LiveBlocking::LogSystemRecord] Received system message with code: "
+       "slow_reader_warning and message: Warning: slow reading, not keeping pace "
+       "with trades data"},
+      {LogLevel::Error,
+       "[LiveBlocking::LogErrorRecord] Received error with code: "
+       "symbol_resolution_failed and message: Failed to resolve symbol: ESZ9"}};
+  EXPECT_EQ(logs, expected);
+}
+
 TEST_F(LiveBlockingTests, TestNextRecordWithZstdCompression) {
   constexpr auto kTsOut = false;
   const auto kRecCount = 12;

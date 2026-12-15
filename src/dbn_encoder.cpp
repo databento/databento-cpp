@@ -140,6 +140,16 @@ void DbnEncoder::EncodeRecord(const Record& record, IWritable* output) {
 
 void DbnEncoder::EncodeRecord(const Record& record) { EncodeRecord(record, output_); }
 
+void DbnEncoder::CheckRecordSize(std::size_t struct_size, std::size_t record_size) {
+  if (struct_size != record_size) {
+    throw InvalidArgumentError{
+        "DbnEncoder::EncodeRecord", "record",
+        "holds " + std::to_string(struct_size) + " bytes but its header describes a " +
+            std::to_string(record_size) +
+            "-byte record; encode the Record it was copied from instead"};
+  }
+}
+
 std::pair<std::uint32_t, std::uint32_t> DbnEncoder::CalcLength(
     const Metadata& metadata) {
   const auto symbol_cstr_len = metadata.symbol_cstr_len;

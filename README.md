@@ -5,7 +5,17 @@
 [![Slack](https://img.shields.io/badge/join_Slack-community-darkblue.svg?logo=slack)](https://to.dbn.to/slack)
 
 The official C++ client library for [Databento](https://databento.com).
-The client supports both streaming real-time and historical market data through similar interfaces.
+Key features include:
+
+- Fast, lightweight access to live and historical data from [many venues](https://databento.com/venues)
+- [Multiple schemas](https://databento.com/docs/schemas) such as MBO, MBP, top of book, OHLCV, last sale, and more
+- [Fully normalized](https://databento.com/docs/conventions/normalization?lang=cpp) message schemas, identical for live and historical data across asset classes
+- Mappings between symbology systems, including [smart symbology](https://databento.com/docs/conventions/symbology?lang=cpp) for futures rollovers
+- [Point-in-time](https://databento.com/docs/schemas/instrument-definitions) instrument definitions, free of look-ahead bias and retroactive adjustments
+- [PTP timestamps](https://databento.com/docs/conventions/common-fields-enums-types#timestamps) synchronized across venues with sub-microsecond accuracy
+- Efficient storage and streaming with [Databento Binary Encoding (DBN)](https://databento.com/docs/conventions/databento-binary-encoding)
+- [Batch download](https://databento.com/docs/api-historical/batch?lang=cpp) of flat files
+- Event-driven [market replay](https://databento.com/docs/api-historical/helpers/dbn-store-replay?lang=cpp), down to full order book granularity
 
 ## Usage
 
@@ -143,7 +153,7 @@ Here is a simple program that fetches 10 minutes worth of historical trades for 
 namespace db = databento;
 
 int main() {
-  auto client = db::Historical::Builder().SetKey("$YOUR_API_KEY").Build();
+  auto client = db::Historical::Builder().SetKeyFromEnv().Build();
   auto store = client.TimeseriesGetRange(
       "GLBX.MDP3", {"2022-06-10T14:30", "2022-06-10T14:40"},
       {"ESM2", "NQZ2"}, db::Schema::Trades);
@@ -158,12 +168,12 @@ int main() {
 
 To run this program, set the `DATABENTO_API_KEY` environment variable with an actual API key.
 
-Additional example standalone executables are provided in the [`example`](./example) directory.
+Additional example standalone executables are provided in the [`examples`](./examples) directory.
 These examples can be compiled by enabling the cmake option `DATABENTO_ENABLE_EXAMPLES` with `-DDATABENTO_ENABLE_EXAMPLES=1` during the configure step.
 
 ## Documentation
 
-You can find more detailed examples and the full API documentation on the [Databento doc site](https://databento.com/docs/quickstart?historical=cpp&live=cpp).
+You can find more detailed examples and the full API documentation on the [Databento doc site](https://databento.com/docs/quickstart?lang=cpp).
 
 ## License
 

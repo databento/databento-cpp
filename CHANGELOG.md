@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.71.0 - 2026-12-15
+
+### Enhancements
+- Added off-exchange publishers for HKEX
+- Upgraded libdbn_c version to 0.78.0
+- Upgraded default cpp-httplib version to 0.70.0
+- Upgraded default date version to 3.0.6
+
+### Bug fixes
+- Fixed `LiveBlocking` and `LiveThreaded` not logging gateway `ErrorMsg` and `SystemMsg`
+  records as added in 0.58.0. Heartbeats log at debug level, slow reader warnings at
+  warning level, and errors at error level
+- Fixed `DbnEncoder::EncodeRecord()` reading past a record struct whose header length
+  is longer than the struct, e.g. a copy of a record with `ts_out`
+- Fixed a hang when decoding Zstd-compressed DBN input that ends before the DBN
+  prefix
+
 ## 0.70.0 - 2026-11-24
 
 ### Enhancements

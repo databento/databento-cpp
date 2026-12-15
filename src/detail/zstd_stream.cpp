@@ -28,9 +28,13 @@ ZstdDecodeStream::ZstdDecodeStream(std::unique_ptr<IReadable> input,
 
 void ZstdDecodeStream::ReadExact(std::byte* buffer, std::size_t length) {
   std::size_t size{};
-  do {
-    size += ReadSome(&buffer[size], length - size);
-  } while (size < length && read_suggestion_ != 0);
+  while (size < length) {
+    const auto read_size = ReadSome(&buffer[size], length - size);
+    if (read_size == 0) {
+      break;
+    }
+    size += read_size;
+  }
   // check for end of stream without obtaining `length` bytes
   if (size < length) {
     std::ostringstream err_msg;

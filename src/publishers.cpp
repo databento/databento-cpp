@@ -1288,6 +1288,12 @@ Venue PublisherVenue(Publisher publisher) {
     case Publisher::XhkfOmddXhkf: {
       return Venue::Xhkf;
     }
+    case Publisher::XhkgOmdcXoff: {
+      return Venue::Xoff;
+    }
+    case Publisher::XhkfOmddXoff: {
+      return Venue::Xoff;
+    }
     default: {
       throw InvalidArgumentError{
           "PublisherVenue", "publisher",
@@ -1761,6 +1767,12 @@ Dataset PublisherDataset(Publisher publisher) {
       return Dataset::XhkgOmdc;
     }
     case Publisher::XhkfOmddXhkf: {
+      return Dataset::XhkfOmdd;
+    }
+    case Publisher::XhkgOmdcXoff: {
+      return Dataset::XhkgOmdc;
+    }
+    case Publisher::XhkfOmddXoff: {
       return Dataset::XhkfOmdd;
     }
     default: {
@@ -2239,6 +2251,12 @@ const char* ToString(Publisher publisher) {
     case Publisher::XhkfOmddXhkf: {
       return "XHKF.OMDD.XHKF";
     }
+    case Publisher::XhkgOmdcXoff: {
+      return "XHKG.OMDC.XOFF";
+    }
+    case Publisher::XhkfOmddXoff: {
+      return "XHKF.OMDD.XOFF";
+    }
     default: {
       return "Unknown";
     }
@@ -2716,6 +2734,12 @@ Publisher FromString(const std::string& str) {
   }
   if (str == "XHKF.OMDD.XHKF") {
     return Publisher::XhkfOmddXhkf;
+  }
+  if (str == "XHKG.OMDC.XOFF") {
+    return Publisher::XhkgOmdcXoff;
+  }
+  if (str == "XHKF.OMDD.XOFF") {
+    return Publisher::XhkfOmddXoff;
   }
   throw InvalidArgumentError{"FromString<Publisher>", "str",
                              "unknown value '" + str + '\''};
