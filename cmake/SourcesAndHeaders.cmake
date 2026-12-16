@@ -50,6 +50,10 @@ set(headers
   include/databento/v4/detail/resolved_field.hpp
   include/databento/v4/field_def.hpp
   include/databento/v4/fields.hpp
+  include/databento/v4/historical.hpp
+  include/databento/v4/live.hpp
+  include/databento/v4/live_blocking.hpp
+  include/databento/v4/live_threaded.hpp
   include/databento/v4/record.hpp
   include/databento/v4/record_group.hpp
   include/databento/v4/stream_layout.hpp

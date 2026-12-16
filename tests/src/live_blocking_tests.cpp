@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>  // milliseconds
 #include <condition_variable>
+#include <cstring>  // strncpy
 #include <memory>
 #include <mutex>   // lock_guard, mutex, unique_lock
 #include <thread>  // this_thread
@@ -23,11 +24,15 @@
 #include "databento/log.hpp"
 #include "databento/record.hpp"
 #include "databento/symbology.hpp"
+#include "databento/v4.hpp"
+#include "databento/v4/dbn_store.hpp"
+#include "databento/v4/live.hpp"
 #include "databento/with_ts_out.hpp"
 #include "mock/mock_log_receiver.hpp"
 #include "mock/mock_lsg_server.hpp"  // MockLsgServer
 #include "mock/mock_tcp_server.hpp"  // MockTcpServer
 #include "scoped_period_separator_locale.hpp"
+#include "zstd_file.hpp"
 
 namespace databento::tests {
 class LiveBlockingTests : public testing::Test {
@@ -43,7 +48,35 @@ class LiveBlockingTests : public testing::Test {
   mock::MockLogReceiver logger_ =
       mock::MockLogReceiver::AssertNoLogs(LogLevel::Warning);
   LiveBuilder builder_{LiveBuilder{}.SetLogReceiver(&logger_).SetKey(kKey)};
+  v4::LiveBuilder v4_builder_{v4::LiveBuilder{}.SetLogReceiver(&logger_).SetKey(kKey)};
 };
+
+constexpr auto kV4TradesFixture = TEST_DATA_DIR "/test_data.trades.v4.dbn.zst";
+
+void StartWithFixture(mock::MockLsgServer& self, const std::string& fixture) {
+  EXPECT_EQ(self.Receive(), "start_session\n");
+  const auto stream = ReadZstdFile(fixture);
+  self.Send(std::string{reinterpret_cast<const char*>(stream.data()), stream.size()});
+}
+
+std::vector<v4::TradeMsg> FixtureTrades() {
+  v4::DbnStore store{kV4TradesFixture};
+  std::vector<v4::TradeMsg> res;
+  while (const auto* record = store.NextRecord()) {
+    res.emplace_back(record->Get<v4::TradeMsg>());
+  }
+  return res;
+}
+
+template <typename R>
+R V4Record(std::uint16_t rtype) {
+  R rec{};
+  rec.hd.length = static_cast<std::uint16_t>(sizeof(R) - sizeof(v4::RecordHeader));
+  rec.hd.rtype = rtype;
+  rec.hd.publisher_id = static_cast<std::uint16_t>(Publisher::GlbxMdp3Glbx);
+  rec.hd.ts_event = UnixNanos{std::chrono::nanoseconds{1609160400000711344}};
+  return rec;
+}
 
 TEST_F(LiveBlockingTests, TestAuthentication) {
   constexpr auto kTsOut = false;
@@ -1267,4 +1300,164 @@ TEST_F(LiveBlockingTests, TestAuthRejected) {
   }
 }
 
+TEST_F(LiveBlockingTests, TestV4NextRecord) {
+  constexpr auto kTsOut = false;
+  const mock::MockLsgServer mock_server{dataset::kGlbxMdp3, kTsOut,
+                                        [](mock::MockLsgServer& self) {
+                                          self.Accept();
+                                          self.Authenticate();
+                                          StartWithFixture(self, kV4TradesFixture);
+                                        }};
+
+  v4::LiveBlocking target = v4_builder_.SetDataset(dataset::kGlbxMdp3)
+                                .SetSendTsOut(kTsOut)
+                                .SetAddress(kLocalhost, mock_server.Port())
+                                .BuildBlocking();
+  const Metadata metadata = target.Start();
+  EXPECT_EQ(metadata.version, 4);
+  EXPECT_EQ(metadata.schema, Schema::Trades);
+  EXPECT_TRUE(metadata.layout.has_value());
+  const auto expected = FixtureTrades();
+  ASSERT_EQ(expected.size(), 2);
+  for (const auto& trade : expected) {
+    const v4::Record& rec = target.NextRecord();
+    ASSERT_TRUE(rec.Holds<v4::TradeMsg>());
+    EXPECT_EQ(rec.Get<v4::TradeMsg>(), trade);
+  }
+}
+
+TEST_F(LiveBlockingTests, TestV4HeartbeatAndError) {
+  constexpr auto kTsOut = false;
+  auto heartbeat = V4Record<v4::SystemMsg>(RType::System);
+  heartbeat.code = SystemCode::Heartbeat;
+  std::strncpy(heartbeat.msg.data(), "Heartbeat", heartbeat.msg.size());
+  auto error = V4Record<v4::ErrorMsg>(RType::Error);
+  error.code = ErrorCode::SymbolResolutionFailed;
+  error.is_last = 1;
+  std::strncpy(error.err.data(), "Failed to resolve symbol: ESZ9", error.err.size());
+  const mock::MockLsgServer mock_server{
+      dataset::kGlbxMdp3, kTsOut, [&heartbeat, &error](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        StartWithFixture(self, kV4TradesFixture);
+        self.SendRecord(heartbeat);
+        self.SendRecord(error);
+      }};
+  std::vector<std::pair<LogLevel, std::string>> logs;
+  mock::MockLogReceiver logger{LogLevel::Debug,
+                               [&logs](auto, LogLevel level, const std::string& msg) {
+                                 logs.emplace_back(level, msg);
+                               }};
+
+  v4::LiveBlocking target = v4_builder_.SetLogReceiver(&logger)
+                                .SetDataset(dataset::kGlbxMdp3)
+                                .SetSendTsOut(kTsOut)
+                                .SetAddress(kLocalhost, mock_server.Port())
+                                .BuildBlocking();
+  target.Start();
+  logs.clear();
+  for (std::size_t i = 0; i < FixtureTrades().size(); ++i) {
+    ASSERT_TRUE(target.NextRecord().Holds<v4::TradeMsg>());
+  }
+  const auto& system_rec = target.NextRecord();
+  ASSERT_TRUE(system_rec.Holds<v4::SystemMsg>());
+  EXPECT_TRUE(system_rec.Get<v4::SystemMsg>().IsHeartbeat());
+  EXPECT_STREQ(system_rec.Get<v4::SystemMsg>().Msg(), "Heartbeat");
+  const auto& error_rec = target.NextRecord();
+  ASSERT_TRUE(error_rec.Holds<v4::ErrorMsg>());
+  EXPECT_EQ(error_rec.Get<v4::ErrorMsg>().code, ErrorCode::SymbolResolutionFailed);
+  EXPECT_STREQ(error_rec.Get<v4::ErrorMsg>().Err(), "Failed to resolve symbol: ESZ9");
+  const std::vector<std::pair<LogLevel, std::string>> expected{
+      {LogLevel::Debug, "[LiveBlocking::LogSystemRecord] Received gateway heartbeat"},
+      {LogLevel::Error,
+       "[LiveBlocking::LogErrorRecord] Received error with code: "
+       "symbol_resolution_failed and message: Failed to resolve symbol: ESZ9"}};
+  EXPECT_EQ(logs, expected);
+}
+
+TEST_F(LiveBlockingTests, TestV4HeartbeatTimeoutOnNextRecord) {
+  constexpr auto kTsOut = false;
+  constexpr auto kHeartbeatInterval = std::chrono::seconds{1};
+  const mock::MockLsgServer mock_server{
+      dataset::kGlbxMdp3, kTsOut, kHeartbeatInterval, [](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        StartWithFixture(self, kV4TradesFixture);
+        std::this_thread::sleep_for(std::chrono::seconds{8});
+      }};
+
+  v4::LiveBlocking target = v4_builder_.SetDataset(dataset::kGlbxMdp3)
+                                .SetSendTsOut(kTsOut)
+                                .SetHeartbeatInterval(kHeartbeatInterval)
+                                .SetAddress(kLocalhost, mock_server.Port())
+                                .BuildBlocking();
+  target.Start();
+  for (std::size_t i = 0; i < FixtureTrades().size(); ++i) {
+    ASSERT_TRUE(target.NextRecord().Holds<v4::TradeMsg>());
+  }
+  ASSERT_THROW(target.NextRecord(), databento::HeartbeatTimeoutError);
+}
+
+struct LivePolicyCase {
+  std::optional<VersionUpgradePolicy> policy;
+  VersionUpgradePolicy resolved;
+  // `std::nullopt` when decoding the metadata throws
+  std::optional<std::uint8_t> version;
+};
+
+template <typename Fsm>
+class LivePolicyTests : public testing::TestWithParam<LivePolicyCase> {
+ protected:
+  void ExpectPolicy() {
+    const auto& param = GetParam();
+    const mock::MockLsgServer mock_server{dataset::kGlbxMdp3, false,
+                                          [](mock::MockLsgServer& self) {
+                                            self.Accept();
+                                            self.Authenticate();
+                                            self.Start();
+                                          }};
+    detail::LiveBuilder<Fsm> builder;
+    builder.SetLogReceiver(&logger_)
+        .SetKey("32-character-with-lots-of-filler")
+        .SetDataset(dataset::kGlbxMdp3)
+        .SetAddress("127.0.0.1", mock_server.Port());
+    if (param.policy) {
+      builder.SetUpgradePolicy(*param.policy);
+    }
+    auto target = builder.BuildBlocking();
+    EXPECT_EQ(target.UpgradePolicy(), param.resolved);
+    if (param.version) {
+      EXPECT_EQ(target.Start().version, param.version);
+    } else {
+      EXPECT_THROW(target.Start(), DbnResponseError);
+    }
+  }
+
+  mock::MockLogReceiver logger_ =
+      mock::MockLogReceiver::AssertNoLogs(LogLevel::Warning);
+};
+
+class LiveV3PolicyTests : public LivePolicyTests<detail::DbnFsm> {};
+class LiveV4PolicyTests : public LivePolicyTests<v4::detail::DbnFsm> {};
+
+TEST_P(LiveV3PolicyTests, TestUpgradePolicy) { ExpectPolicy(); }
+TEST_P(LiveV4PolicyTests, TestUpgradePolicy) { ExpectPolicy(); }
+
+INSTANTIATE_TEST_SUITE_P(
+    BuilderPolicies, LiveV3PolicyTests,
+    testing::Values(LivePolicyCase{std::nullopt, VersionUpgradePolicy::UpgradeToV3, 3},
+                    LivePolicyCase{VersionUpgradePolicy::AsIs,
+                                   VersionUpgradePolicy::AsIs, 1},
+                    LivePolicyCase{VersionUpgradePolicy::UpgradeToV4,
+                                   VersionUpgradePolicy::UpgradeToV4, std::nullopt}));
+
+INSTANTIATE_TEST_SUITE_P(
+    BuilderPolicies, LiveV4PolicyTests,
+    testing::Values(LivePolicyCase{std::nullopt, VersionUpgradePolicy::UpgradeToV4, 4},
+                    LivePolicyCase{VersionUpgradePolicy::UpgradeToV4,
+                                   VersionUpgradePolicy::UpgradeToV4, 4},
+                    LivePolicyCase{VersionUpgradePolicy::ExpectV4,
+                                   VersionUpgradePolicy::ExpectV4, std::nullopt},
+                    LivePolicyCase{VersionUpgradePolicy::UpgradeToV3,
+                                   VersionUpgradePolicy::UpgradeToV3, std::nullopt}));
 }  // namespace databento::tests

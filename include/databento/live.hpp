@@ -15,8 +15,10 @@ namespace databento {
 // Forward declarations
 class ILogReceiver;
 
+namespace detail {
 // A helper class for constructing a Live client, either an instance of
 // LiveBlocking or LiveThreaded.
+template <typename Fsm>
 class LiveBuilder {
  public:
   LiveBuilder();
@@ -41,7 +43,7 @@ class LiveBuilder {
   // Whether to append the gateway send timestamp after each DBN message.
   LiveBuilder& SetSendTsOut(bool send_ts_out);
   // Set the version upgrade policy for when receiving DBN data from a prior
-  // version. Defaults to upgrading to DBNv3 (if not already).
+  // version. Defaults to upgrading to the record type's version.
   LiveBuilder& SetUpgradePolicy(VersionUpgradePolicy upgrade_policy);
   // Sets the receiver of the logs to be used by the client.
   LiveBuilder& SetLogReceiver(ILogReceiver* log_receiver);
@@ -73,10 +75,10 @@ class LiveBuilder {
 
   // Attempts to construct an instance of a blocking live client or throws
   // an exception. Throws a LiveApiError if the gateway rejects authentication.
-  LiveBlocking BuildBlocking();
+  LiveBlocking<Fsm> BuildBlocking();
   // Attempts to construct an instance of a threaded live client or throws an
   // exception. Throws a LiveApiError if the gateway rejects authentication.
-  LiveThreaded BuildThreaded();
+  LiveThreaded<Fsm> BuildThreaded();
 
  private:
   void Validate();
@@ -88,7 +90,7 @@ class LiveBuilder {
   std::string dataset_;
 
   bool send_ts_out_{false};
-  VersionUpgradePolicy upgrade_policy_{VersionUpgradePolicy::UpgradeToV3};
+  std::optional<VersionUpgradePolicy> upgrade_policy_;
   std::optional<std::chrono::seconds> heartbeat_interval_{};
   std::size_t buffer_size_;
   std::string user_agent_ext_;
@@ -96,4 +98,9 @@ class LiveBuilder {
   std::optional<SlowReaderBehavior> slow_reader_behavior_{};
   TimeoutConf timeout_conf_{};
 };
+
+extern template class LiveBuilder<DbnFsm>;
+}  // namespace detail
+
+using LiveBuilder = detail::LiveBuilder<detail::DbnFsm>;
 }  // namespace databento

@@ -19,14 +19,21 @@
 namespace databento {
 // Forward declaration
 class ILogReceiver;
+
+namespace detail {
+template <typename Fsm>
 class LiveBuilder;
 
 // A client for interfacing with Databento's real-time and intraday replay
 // market data API. This client provides a threaded event-driven API for
 // receiving the next record. Unlike Historical, each instance of LiveThreaded
 // is associated with a particular dataset.
+template <typename Fsm>
 class LiveThreaded {
  public:
+  using RecordType = typename Fsm::RecordType;
+  using RecordCallback = std::function<KeepGoing(const RecordType&)>;
+
   enum class ExceptionAction : std::uint8_t {
     // Start a new session. Return this instead of calling `Start`, which would
     // cause a deadlock.
@@ -36,7 +43,7 @@ class LiveThreaded {
   };
   using ExceptionCallback = std::function<ExceptionAction(const std::exception&)>;
 
-  static LiveBuilder Builder();
+  static LiveBuilder<Fsm> Builder();
 
   LiveThreaded(const LiveThreaded&) = delete;
   LiveThreaded& operator=(const LiveThreaded&) = delete;
@@ -101,7 +108,7 @@ class LiveThreaded {
   KeepGoing BlockForStop(std::chrono::milliseconds timeout);
 
  private:
-  friend LiveBuilder;
+  friend LiveBuilder<Fsm>;
 
   struct Impl;
 
@@ -134,4 +141,9 @@ class LiveThreaded {
   std::unique_ptr<Impl> impl_;
   detail::ScopedThread thread_;
 };
+
+extern template class LiveThreaded<DbnFsm>;
+}  // namespace detail
+
+using LiveThreaded = detail::LiveThreaded<detail::DbnFsm>;
 }  // namespace databento

@@ -13,10 +13,12 @@
 #include "databento/live.hpp"                  // LiveBuilder
 #include "databento/live_blocking.hpp"         // LiveBlocking
 #include "databento/log.hpp"                   // ILogReceiver
+#include "databento/v4/live.hpp"
 
-using databento::LiveThreaded;
+using databento::detail::LiveThreaded;
 
-struct LiveThreaded::Impl {
+template <typename Fsm>
+struct LiveThreaded<Fsm>::Impl {
   template <typename... A>
   explicit Impl(ILogReceiver* log_recv, A&&... args)
       : log_receiver{log_recv}, blocking{log_receiver, std::forward<A>(args)...} {}
@@ -34,15 +36,20 @@ struct LiveThreaded::Impl {
   KeepGoing last_cb_ret{KeepGoing::Continue};
   std::mutex last_cb_ret_mutex;
   std::condition_variable last_cb_ret_cv;
-  LiveBlocking blocking;
+  LiveBlocking<Fsm> blocking;
 };
 
-databento::LiveBuilder LiveThreaded::Builder() { return databento::LiveBuilder{}; }
+template <typename Fsm>
+databento::detail::LiveBuilder<Fsm> LiveThreaded<Fsm>::Builder() {
+  return databento::detail::LiveBuilder<Fsm>{};
+}
 
-LiveThreaded::LiveThreaded(LiveThreaded&& other) noexcept
+template <typename Fsm>
+LiveThreaded<Fsm>::LiveThreaded(LiveThreaded&& other) noexcept
     : impl_{std::move(other.impl_)}, thread_{std::move(other.thread_)} {}
 
-LiveThreaded& LiveThreaded::operator=(LiveThreaded&& rhs) noexcept {
+template <typename Fsm>
+LiveThreaded<Fsm>& LiveThreaded<Fsm>::operator=(LiveThreaded&& rhs) noexcept {
   if (impl_) {
     impl_->keep_going.store(false, std::memory_order_relaxed);
   }
@@ -51,13 +58,15 @@ LiveThreaded& LiveThreaded::operator=(LiveThreaded&& rhs) noexcept {
   return *this;
 }
 
-LiveThreaded::~LiveThreaded() {
+template <typename Fsm>
+LiveThreaded<Fsm>::~LiveThreaded() {
   if (impl_) {
     impl_->keep_going.store(false, std::memory_order_relaxed);
   }
 }
 
-LiveThreaded::LiveThreaded(
+template <typename Fsm>
+LiveThreaded<Fsm>::LiveThreaded(
     ILogReceiver* log_receiver, std::string key, std::string dataset, bool send_ts_out,
     VersionUpgradePolicy upgrade_policy,
     std::optional<std::chrono::seconds> heartbeat_interval, std::size_t buffer_size,
@@ -69,7 +78,8 @@ LiveThreaded::LiveThreaded(
                                    buffer_size, std::move(user_agent_ext), compression,
                                    slow_reader_behavior, timeout_conf)} {}
 
-LiveThreaded::LiveThreaded(
+template <typename Fsm>
+LiveThreaded<Fsm>::LiveThreaded(
     ILogReceiver* log_receiver, std::string key, std::string dataset,
     std::string gateway, std::uint16_t port, bool send_ts_out,
     VersionUpgradePolicy upgrade_policy,
@@ -83,92 +93,130 @@ LiveThreaded::LiveThreaded(
           std::move(user_agent_ext), compression, slow_reader_behavior, timeout_conf)} {
 }
 
-const std::string& LiveThreaded::Key() const { return impl_->blocking.Key(); }
+template <typename Fsm>
+const std::string& LiveThreaded<Fsm>::Key() const {
+  return impl_->blocking.Key();
+}
 
-const std::string& LiveThreaded::Dataset() const { return impl_->blocking.Dataset(); }
+template <typename Fsm>
+const std::string& LiveThreaded<Fsm>::Dataset() const {
+  return impl_->blocking.Dataset();
+}
 
-const std::string& LiveThreaded::Gateway() const { return impl_->blocking.Gateway(); }
+template <typename Fsm>
+const std::string& LiveThreaded<Fsm>::Gateway() const {
+  return impl_->blocking.Gateway();
+}
 
-std::uint16_t LiveThreaded::Port() const { return impl_->blocking.Port(); }
+template <typename Fsm>
+std::uint16_t LiveThreaded<Fsm>::Port() const {
+  return impl_->blocking.Port();
+}
 
-bool LiveThreaded::SendTsOut() const { return impl_->blocking.SendTsOut(); }
+template <typename Fsm>
+bool LiveThreaded<Fsm>::SendTsOut() const {
+  return impl_->blocking.SendTsOut();
+}
 
-databento::VersionUpgradePolicy LiveThreaded::UpgradePolicy() const {
+template <typename Fsm>
+databento::VersionUpgradePolicy LiveThreaded<Fsm>::UpgradePolicy() const {
   return impl_->blocking.UpgradePolicy();
 }
 
-std::optional<std::chrono::seconds> LiveThreaded::HeartbeatInterval() const {
+template <typename Fsm>
+std::optional<std::chrono::seconds> LiveThreaded<Fsm>::HeartbeatInterval() const {
   return impl_->blocking.HeartbeatInterval();
 }
 
-databento::Compression LiveThreaded::Compression() const {
+template <typename Fsm>
+databento::Compression LiveThreaded<Fsm>::Compression() const {
   return impl_->blocking.Compression();
 }
 
-std::optional<databento::SlowReaderBehavior> LiveThreaded::SlowReaderBehavior() const {
+template <typename Fsm>
+std::optional<databento::SlowReaderBehavior> LiveThreaded<Fsm>::SlowReaderBehavior()
+    const {
   return impl_->blocking.SlowReaderBehavior();
 }
 
-const databento::TimeoutConf& LiveThreaded::TimeoutConf() const {
+template <typename Fsm>
+const databento::TimeoutConf& LiveThreaded<Fsm>::TimeoutConf() const {
   return impl_->blocking.TimeoutConf();
 }
 
-std::uint64_t LiveThreaded::SessionId() const { return impl_->blocking.SessionId(); }
+template <typename Fsm>
+std::uint64_t LiveThreaded<Fsm>::SessionId() const {
+  return impl_->blocking.SessionId();
+}
 
-const std::vector<databento::LiveSubscription>& LiveThreaded::Subscriptions() const {
+template <typename Fsm>
+const std::vector<databento::LiveSubscription>& LiveThreaded<Fsm>::Subscriptions()
+    const {
   return impl_->blocking.Subscriptions();
 }
 
-std::vector<databento::LiveSubscription>& LiveThreaded::Subscriptions() {
+template <typename Fsm>
+std::vector<databento::LiveSubscription>& LiveThreaded<Fsm>::Subscriptions() {
   return impl_->blocking.Subscriptions();
 }
 
-const std::vector<databento::LiveUnsubscription>& LiveThreaded::Unsubscriptions()
+template <typename Fsm>
+const std::vector<databento::LiveUnsubscription>& LiveThreaded<Fsm>::Unsubscriptions()
     const {
   return impl_->blocking.Unsubscriptions();
 }
 
-std::vector<databento::LiveUnsubscription>& LiveThreaded::Unsubscriptions() {
+template <typename Fsm>
+std::vector<databento::LiveUnsubscription>& LiveThreaded<Fsm>::Unsubscriptions() {
   return impl_->blocking.Unsubscriptions();
 }
 
-void LiveThreaded::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in) {
   impl_->blocking.Subscribe(symbols, schema, stype_in);
 }
 
-void LiveThreaded::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in, UnixNanos start) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in, UnixNanos start) {
   impl_->blocking.Subscribe(symbols, schema, stype_in, start);
 }
 
-void LiveThreaded::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in, const std::string& start) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in,
+                                  const std::string& start) {
   impl_->blocking.Subscribe(symbols, schema, stype_in, start);
 }
 
-void LiveThreaded::SubscribeWithSnapshot(const std::vector<std::string>& symbols,
-                                         Schema schema, SType stype_in) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::SubscribeWithSnapshot(const std::vector<std::string>& symbols,
+                                              Schema schema, SType stype_in) {
   impl_->blocking.SubscribeWithSnapshot(symbols, schema, stype_in);
 }
 
-void LiveThreaded::Unsubscribe(const std::vector<std::string>& symbols, Schema schema,
-                               SType stype_in) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Unsubscribe(const std::vector<std::string>& symbols,
+                                    Schema schema, SType stype_in) {
   impl_->blocking.Unsubscribe(symbols, schema, stype_in);
 }
 
-void LiveThreaded::Start(RecordCallback callback) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Start(RecordCallback callback) {
   Start({}, std::move(callback), {});
 }
 
-void LiveThreaded::Start(databento::MetadataCallback metadata_callback,
-                         RecordCallback record_callback) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Start(databento::MetadataCallback metadata_callback,
+                              RecordCallback record_callback) {
   Start(std::move(metadata_callback), std::move(record_callback), {});
 }
 
-void LiveThreaded::Start(MetadataCallback metadata_callback,
-                         RecordCallback record_callback,
-                         ExceptionCallback exception_callback) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::Start(MetadataCallback metadata_callback,
+                              RecordCallback record_callback,
+                              ExceptionCallback exception_callback) {
   // Deadlock check
   if (std::this_thread::get_id() == impl_->thread_id_) {
     std::ostringstream log_ss;
@@ -183,11 +231,18 @@ void LiveThreaded::Start(MetadataCallback metadata_callback,
       std::move(record_callback), std::move(exception_callback)};
 }
 
-void LiveThreaded::Reconnect() { impl_->blocking.Reconnect(); }
+template <typename Fsm>
+void LiveThreaded<Fsm>::Reconnect() {
+  impl_->blocking.Reconnect();
+}
 
-void LiveThreaded::Resubscribe() { impl_->blocking.Resubscribe(); }
+template <typename Fsm>
+void LiveThreaded<Fsm>::Resubscribe() {
+  impl_->blocking.Resubscribe();
+}
 
-void LiveThreaded::BlockForStop() {
+template <typename Fsm>
+void LiveThreaded<Fsm>::BlockForStop() {
   std::unique_lock<std::mutex> lock{impl_->last_cb_ret_mutex};
   auto* impl = impl_.get();
   // wait for stop
@@ -195,7 +250,9 @@ void LiveThreaded::BlockForStop() {
                              [impl] { return impl->last_cb_ret == KeepGoing::Stop; });
 }
 
-databento::KeepGoing LiveThreaded::BlockForStop(std::chrono::milliseconds timeout) {
+template <typename Fsm>
+databento::KeepGoing LiveThreaded<Fsm>::BlockForStop(
+    std::chrono::milliseconds timeout) {
   std::unique_lock<std::mutex> lock{impl_->last_cb_ret_mutex};
   auto* impl = impl_.get();
   // wait for stop
@@ -206,9 +263,11 @@ databento::KeepGoing LiveThreaded::BlockForStop(std::chrono::milliseconds timeou
   return KeepGoing::Continue;
 }
 
-void LiveThreaded::ProcessingThread(Impl* impl, MetadataCallback&& metadata_callback,
-                                    RecordCallback&& record_callback,
-                                    ExceptionCallback&& exception_callback) {
+template <typename Fsm>
+void LiveThreaded<Fsm>::ProcessingThread(Impl* impl,
+                                         MetadataCallback&& metadata_callback,
+                                         RecordCallback&& record_callback,
+                                         ExceptionCallback&& exception_callback) {
   // Thread safety: non-const calls to `blocking` are only performed from this
   // thread
 
@@ -238,7 +297,7 @@ void LiveThreaded::ProcessingThread(Impl* impl, MetadataCallback&& metadata_call
     // NextRecord loop
     while (impl->keep_going.load(std::memory_order_relaxed)) {
       try {
-        const Record* rec = impl->blocking.NextRecord(kTimeout);
+        const RecordType* rec = impl->blocking.NextRecord(kTimeout);
         if (rec) {
           if (record_cb(*rec) == KeepGoing::Stop) {
             impl->blocking.Stop();
@@ -260,7 +319,8 @@ void LiveThreaded::ProcessingThread(Impl* impl, MetadataCallback&& metadata_call
   }
 }
 
-LiveThreaded::ExceptionAction LiveThreaded::ExceptionHandler(
+template <typename Fsm>
+typename LiveThreaded<Fsm>::ExceptionAction LiveThreaded<Fsm>::ExceptionHandler(
     Impl* impl, const ExceptionCallback& exception_callback, const std::exception& exc,
     std::string_view pretty_function_name, std::string_view message) {
   if (exception_callback && exception_callback(exc) == ExceptionAction::Restart) {
@@ -277,3 +337,8 @@ LiveThreaded::ExceptionAction LiveThreaded::ExceptionHandler(
   impl->log_receiver->Receive(LogLevel::Error, log_ss.str());
   return ExceptionAction::Stop;
 }
+
+namespace databento {
+template class detail::LiveThreaded<detail::DbnFsm>;
+template class detail::LiveThreaded<v4::detail::DbnFsm>;
+}  // namespace databento

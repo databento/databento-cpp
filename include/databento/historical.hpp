@@ -2,7 +2,8 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <map>  // multimap
+#include <functional>  // function
+#include <map>         // multimap
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,13 +20,20 @@
 
 namespace databento {
 // Forward declarations
-class HistoricalBuilder;
 class ILogReceiver;
 
+namespace detail {
+template <typename Fsm>
+class HistoricalBuilder;
+
 // A client for interfacing with Databento's historical market data API.
+template <typename Fsm>
 class Historical {
  public:
-  static HistoricalBuilder Builder();
+  using RecordType = typename Fsm::RecordType;
+  using RecordCallback = std::function<KeepGoing(const RecordType&)>;
+
+  static HistoricalBuilder<Fsm> Builder();
 
   // WARNING: Will be deprecated in the future in favor of the builder
   Historical(ILogReceiver* log_receiver, std::string key, HistoricalGateway gateway);
@@ -200,20 +208,24 @@ class Historical {
   // using `Metadata()` / `NextRecord()`.
   //
   // WARNING: Calling this method will incur a cost.
-  DbnStore TimeseriesGetRange(const std::string& dataset,
-                              const DateTimeRange<UnixNanos>& datetime_range,
-                              const std::vector<std::string>& symbols, Schema schema);
-  DbnStore TimeseriesGetRange(const std::string& dataset,
-                              const DateTimeRange<std::string>& datetime_range,
-                              const std::vector<std::string>& symbols, Schema schema);
-  DbnStore TimeseriesGetRange(const std::string& dataset,
-                              const DateTimeRange<UnixNanos>& datetime_range,
-                              const std::vector<std::string>& symbols, Schema schema,
-                              SType stype_in, SType stype_out, std::uint64_t limit);
-  DbnStore TimeseriesGetRange(const std::string& dataset,
-                              const DateTimeRange<std::string>& datetime_range,
-                              const std::vector<std::string>& symbols, Schema schema,
-                              SType stype_in, SType stype_out, std::uint64_t limit);
+  DbnStore<Fsm> TimeseriesGetRange(const std::string& dataset,
+                                   const DateTimeRange<UnixNanos>& datetime_range,
+                                   const std::vector<std::string>& symbols,
+                                   Schema schema);
+  DbnStore<Fsm> TimeseriesGetRange(const std::string& dataset,
+                                   const DateTimeRange<std::string>& datetime_range,
+                                   const std::vector<std::string>& symbols,
+                                   Schema schema);
+  DbnStore<Fsm> TimeseriesGetRange(const std::string& dataset,
+                                   const DateTimeRange<UnixNanos>& datetime_range,
+                                   const std::vector<std::string>& symbols,
+                                   Schema schema, SType stype_in, SType stype_out,
+                                   std::uint64_t limit);
+  DbnStore<Fsm> TimeseriesGetRange(const std::string& dataset,
+                                   const DateTimeRange<std::string>& datetime_range,
+                                   const std::vector<std::string>& symbols,
+                                   Schema schema, SType stype_in, SType stype_out,
+                                   std::uint64_t limit);
 
   // Stream historical market data to a file at `path`. Returns a `DbnStore`
   // object for replaying the data in `file_path`.
@@ -221,31 +233,28 @@ class Historical {
   // If a file at `file_path` already exists, it will be overwritten.
   //
   // WARNING: Calling this method will incur a cost.
-  DbnStore TimeseriesGetRangeToFile(const std::string& dataset,
-                                    const DateTimeRange<UnixNanos>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema,
-                                    const std::filesystem::path& file_path);
-  DbnStore TimeseriesGetRangeToFile(const std::string& dataset,
-                                    const DateTimeRange<std::string>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema,
-                                    const std::filesystem::path& file_path);
-  DbnStore TimeseriesGetRangeToFile(const std::string& dataset,
-                                    const DateTimeRange<UnixNanos>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema, SType stype_in, SType stype_out,
-                                    std::uint64_t limit,
-                                    const std::filesystem::path& file_path);
-  DbnStore TimeseriesGetRangeToFile(const std::string& dataset,
-                                    const DateTimeRange<std::string>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema, SType stype_in, SType stype_out,
-                                    std::uint64_t limit,
-                                    const std::filesystem::path& file_path);
+  DbnStore<Fsm> TimeseriesGetRangeToFile(const std::string& dataset,
+                                         const DateTimeRange<UnixNanos>& datetime_range,
+                                         const std::vector<std::string>& symbols,
+                                         Schema schema,
+                                         const std::filesystem::path& file_path);
+  DbnStore<Fsm> TimeseriesGetRangeToFile(
+      const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+      const std::vector<std::string>& symbols, Schema schema,
+      const std::filesystem::path& file_path);
+  DbnStore<Fsm> TimeseriesGetRangeToFile(const std::string& dataset,
+                                         const DateTimeRange<UnixNanos>& datetime_range,
+                                         const std::vector<std::string>& symbols,
+                                         Schema schema, SType stype_in, SType stype_out,
+                                         std::uint64_t limit,
+                                         const std::filesystem::path& file_path);
+  DbnStore<Fsm> TimeseriesGetRangeToFile(
+      const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+      const std::vector<std::string>& symbols, Schema schema, SType stype_in,
+      SType stype_out, std::uint64_t limit, const std::filesystem::path& file_path);
 
  private:
-  friend HistoricalBuilder;
+  friend HistoricalBuilder<Fsm>;
 
   Historical(ILogReceiver* log_receiver, std::string key, HistoricalGateway gateway,
              VersionUpgradePolicy upgrade_policy, std::string user_agent_ext,
@@ -267,9 +276,9 @@ class Historical {
   void TimeseriesGetRange(const detail::HttpParams& params,
                           const MetadataCallback& metadata_callback,
                           const RecordCallback& record_callback);
-  DbnStore TimeseriesGetRange(const detail::HttpParams& params);
-  DbnStore TimeseriesGetRangeToFile(const detail::HttpParams& params,
-                                    const std::filesystem::path& file_path);
+  DbnStore<Fsm> TimeseriesGetRange(const detail::HttpParams& params);
+  DbnStore<Fsm> TimeseriesGetRangeToFile(const detail::HttpParams& params,
+                                         const std::filesystem::path& file_path);
 
   ILogReceiver* log_receiver_;
   const std::string key_;
@@ -280,6 +289,7 @@ class Historical {
 };
 
 // A helper class for constructing an instance of Historical.
+template <typename Fsm>
 class HistoricalBuilder {
  public:
   HistoricalBuilder() = default;
@@ -300,7 +310,7 @@ class HistoricalBuilder {
    */
 
   // Set the version upgrade policy for when streaming DBN data from a prior
-  // version. Defaults to upgrading to DBNv3 (if not already).
+  // version. Defaults to upgrading to the record type's version.
   HistoricalBuilder& SetUpgradePolicy(VersionUpgradePolicy upgrade_policy);
   // Sets the receiver of the logs to be used by the client.
   HistoricalBuilder& SetLogReceiver(ILogReceiver* log_receiver);
@@ -315,7 +325,7 @@ class HistoricalBuilder {
 
   // Attempts to construct an instance of Historical or throws an exception if
   // no key has been set.
-  Historical Build();
+  Historical<Fsm> Build();
 
  private:
   ILogReceiver* log_receiver_{};
@@ -323,8 +333,15 @@ class HistoricalBuilder {
   std::string gateway_override_{};
   std::uint16_t port_{};
   std::string key_;
-  VersionUpgradePolicy upgrade_policy_{VersionUpgradePolicy::UpgradeToV3};
+  std::optional<VersionUpgradePolicy> upgrade_policy_;
   std::string user_agent_ext_;
   std::optional<HttpClientCallback> http_client_callback_;
 };
+
+extern template class Historical<DbnFsm>;
+extern template class HistoricalBuilder<DbnFsm>;
+}  // namespace detail
+
+using Historical = detail::Historical<detail::DbnFsm>;
+using HistoricalBuilder = detail::HistoricalBuilder<detail::DbnFsm>;
 }  // namespace databento

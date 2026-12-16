@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <limits>
 #include <sstream>
+#include <type_traits>  // is_same_v
 #include <variant>
 
 #include "databento/constants.hpp"  //  kApiKeyLength
@@ -17,8 +18,10 @@
 #include "databento/record.hpp"      // Record
 #include "databento/symbology.hpp"   // JoinSymbolStrings
 #include "databento/v1.hpp"          // v1::SystemMsg, ErrorMsg
+#include "databento/v4.hpp"          // v4::SystemMsg, ErrorMsg
+#include "databento/v4/live.hpp"
 
-using databento::LiveBlocking;
+using databento::detail::LiveBlocking;
 using Status = databento::IReadable::Status;
 
 namespace {
@@ -35,9 +38,13 @@ databento::detail::TcpClient::RetryConf RetryConfFrom(
 }
 }  // namespace
 
-databento::LiveBuilder LiveBlocking::Builder() { return databento::LiveBuilder{}; }
+template <typename Fsm>
+databento::detail::LiveBuilder<Fsm> LiveBlocking<Fsm>::Builder() {
+  return databento::detail::LiveBuilder<Fsm>{};
+}
 
-LiveBlocking::LiveBlocking(
+template <typename Fsm>
+LiveBlocking<Fsm>::LiveBlocking(
     ILogReceiver* log_receiver, std::string key, std::string dataset, bool send_ts_out,
     VersionUpgradePolicy upgrade_policy,
     std::optional<std::chrono::seconds> heartbeat_interval, std::size_t buffer_size,
@@ -61,7 +68,8 @@ LiveBlocking::LiveBlocking(
       fsm_{upgrade_policy, buffer_size},
       session_id_{this->Authenticate()} {}
 
-LiveBlocking::LiveBlocking(
+template <typename Fsm>
+LiveBlocking<Fsm>::LiveBlocking(
     ILogReceiver* log_receiver, std::string key, std::string dataset,
     std::string gateway, std::uint16_t port, bool send_ts_out,
     VersionUpgradePolicy upgrade_policy,
@@ -86,13 +94,15 @@ LiveBlocking::LiveBlocking(
       fsm_{upgrade_policy, buffer_size},
       session_id_{this->Authenticate()} {}
 
-void LiveBlocking::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in) {
   Subscribe(symbols, schema, stype_in, std::string{""});
 }
 
-void LiveBlocking::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in, UnixNanos start) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in, UnixNanos start) {
   IncrementSubCounter();
   std::ostringstream sub_msg;
   sub_msg << "schema=" << ToString(schema) << "|stype_in=" << ToString(stype_in)
@@ -103,8 +113,10 @@ void LiveBlocking::Subscribe(const std::vector<std::string>& symbols, Schema sch
                                                std::chrono::system_clock::now()});
 }
 
-void LiveBlocking::Subscribe(const std::vector<std::string>& symbols, Schema schema,
-                             SType stype_in, const std::string& start) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Subscribe(const std::vector<std::string>& symbols,
+                                  Schema schema, SType stype_in,
+                                  const std::string& start) {
   IncrementSubCounter();
   std::ostringstream sub_msg;
   sub_msg << "schema=" << ToString(schema) << "|stype_in=" << ToString(stype_in)
@@ -124,8 +136,9 @@ void LiveBlocking::Subscribe(const std::vector<std::string>& symbols, Schema sch
   }
 }
 
-void LiveBlocking::SubscribeWithSnapshot(const std::vector<std::string>& symbols,
-                                         Schema schema, SType stype_in) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::SubscribeWithSnapshot(const std::vector<std::string>& symbols,
+                                              Schema schema, SType stype_in) {
   IncrementSubCounter();
   std::ostringstream sub_msg;
   sub_msg << "schema=" << ToString(schema) << "|stype_in=" << ToString(stype_in)
@@ -137,8 +150,9 @@ void LiveBlocking::SubscribeWithSnapshot(const std::vector<std::string>& symbols
                        sub_counter_, std::chrono::system_clock::now()});
 }
 
-void LiveBlocking::Unsubscribe(const std::vector<std::string>& symbols, Schema schema,
-                               SType stype_in) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Unsubscribe(const std::vector<std::string>& symbols,
+                                    Schema schema, SType stype_in) {
   std::ostringstream unsub_msg;
   unsub_msg << "unsubscribe|schema=" << ToString(schema)
             << "|stype_in=" << ToString(stype_in);
@@ -147,7 +161,8 @@ void LiveBlocking::Unsubscribe(const std::vector<std::string>& symbols, Schema s
       LiveUnsubscription{symbols, schema, stype_in, std::chrono::system_clock::now()});
 }
 
-void LiveBlocking::Subscribe(LiveSubscription& subscription) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Subscribe(LiveSubscription& subscription) {
   if (std::holds_alternative<UnixNanos>(subscription.start) ||
       std::holds_alternative<std::string>(subscription.start)) {
     subscription.start = LiveSubscription::NoStart{};
@@ -162,14 +177,16 @@ void LiveBlocking::Subscribe(LiveSubscription& subscription) {
             std::holds_alternative<LiveSubscription::Snapshot>(subscription.start));
 }
 
-void LiveBlocking::Subscribe(std::string_view sub_msg,
-                             const std::vector<std::string>& symbols,
-                             bool use_snapshot) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Subscribe(std::string_view sub_msg,
+                                  const std::vector<std::string>& symbols,
+                                  bool use_snapshot) {
   SendChunkedSymbols("LiveBlocking::Subscribe", sub_msg, symbols,
                      use_snapshot ? "|snapshot=1" : "|snapshot=0");
 }
 
-void LiveBlocking::Unsubscribe(LiveUnsubscription& unsubscription) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Unsubscribe(LiveUnsubscription& unsubscription) {
   unsubscription.sent_at = std::chrono::system_clock::now();
   std::ostringstream unsub_msg;
   unsub_msg << "unsubscribe|schema=" << ToString(unsubscription.schema)
@@ -177,15 +194,17 @@ void LiveBlocking::Unsubscribe(LiveUnsubscription& unsubscription) {
   Unsubscribe(unsub_msg.str(), unsubscription.symbols);
 }
 
-void LiveBlocking::Unsubscribe(std::string_view unsub_msg,
-                               const std::vector<std::string>& symbols) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Unsubscribe(std::string_view unsub_msg,
+                                    const std::vector<std::string>& symbols) {
   SendChunkedSymbols("LiveBlocking::Unsubscribe", unsub_msg, symbols, "");
 }
 
-void LiveBlocking::SendChunkedSymbols(std::string_view method_name,
-                                      std::string_view msg_prefix,
-                                      const std::vector<std::string>& symbols,
-                                      std::string_view msg_suffix) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::SendChunkedSymbols(std::string_view method_name,
+                                           std::string_view msg_prefix,
+                                           const std::vector<std::string>& symbols,
+                                           std::string_view msg_suffix) {
   constexpr std::ptrdiff_t kSymbolMaxChunkSize = 500;
 
   if (symbols.empty()) {
@@ -213,7 +232,8 @@ void LiveBlocking::SendChunkedSymbols(std::string_view method_name,
   }
 }
 
-databento::Metadata LiveBlocking::Start() {
+template <typename Fsm>
+databento::Metadata LiveBlocking<Fsm>::Start() {
   log_receiver_->Receive(LogLevel::Info, "[LiveBlocking::Start] Starting session");
 
   connection_.WriteAll("start_session\n");
@@ -223,14 +243,14 @@ databento::Metadata LiveBlocking::Start() {
   buffer_.Clear();
   while (true) {
     switch (fsm_.Process()) {
-      case detail::DbnFsm::Status::Metadata: {
+      case Fsm::Status::Metadata: {
         last_read_time_ = std::chrono::steady_clock::now();
         return fsm_.TakeMetadata();
       }
-      case detail::DbnFsm::Status::Record: {
+      case Fsm::Status::Record: {
         throw LiveApiError{"Received a record before the metadata"};
       }
-      case detail::DbnFsm::Status::ReadMore: {
+      case Fsm::Status::ReadMore: {
         std::size_t length{};
         auto* space = fsm_.Space(&length);
         const auto read_res = connection_.ReadSome(space, length);
@@ -243,7 +263,8 @@ databento::Metadata LiveBlocking::Start() {
   }
 }
 
-const databento::Record& LiveBlocking::NextRecord() {
+template <typename Fsm>
+const typename LiveBlocking<Fsm>::RecordType& LiveBlocking<Fsm>::NextRecord() {
   while (true) {
     // Use heartbeat timeout as the effective poll timeout
     const auto hb_timeout = HeartbeatTimeout();
@@ -256,7 +277,9 @@ const databento::Record& LiveBlocking::NextRecord() {
   }
 }
 
-const databento::Record* LiveBlocking::NextRecord(std::chrono::milliseconds timeout) {
+template <typename Fsm>
+const typename LiveBlocking<Fsm>::RecordType* LiveBlocking<Fsm>::NextRecord(
+    std::chrono::milliseconds timeout) {
   while (true) {
     if (const auto* record = TryNextRecord()) {
       return record;
@@ -272,25 +295,30 @@ const databento::Record* LiveBlocking::NextRecord(std::chrono::milliseconds time
   }
 }
 
-const databento::Record* LiveBlocking::TryNextRecord() {
+template <typename Fsm>
+const typename LiveBlocking<Fsm>::RecordType* LiveBlocking<Fsm>::TryNextRecord() {
   switch (fsm_.Process()) {
-    case detail::DbnFsm::Status::Record: {
+    case Fsm::Status::Record: {
       LogRecord();
       return &fsm_.LastRecord();
     }
-    case detail::DbnFsm::Status::Metadata: {
+    case Fsm::Status::Metadata: {
       throw LiveApiError{"Unexpectedly decoded metadata"};
     }
-    case detail::DbnFsm::Status::ReadMore:
+    case Fsm::Status::ReadMore:
     default: {
       return nullptr;
     }
   }
 }
 
-void LiveBlocking::Stop() { connection_.Close(); }
+template <typename Fsm>
+void LiveBlocking<Fsm>::Stop() {
+  connection_.Close();
+}
 
-void LiveBlocking::Reconnect() {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Reconnect() {
   if (log_receiver_->ShouldLog(LogLevel::Info)) {
     std::ostringstream log_msg;
     log_msg << "Reconnecting to " << gateway_ << ':' << port_;
@@ -305,7 +333,8 @@ void LiveBlocking::Reconnect() {
   last_read_time_ = std::chrono::steady_clock::now();
 }
 
-void LiveBlocking::Resubscribe() {
+template <typename Fsm>
+void LiveBlocking<Fsm>::Resubscribe() {
   // Replay subscriptions and unsubscriptions in the order they were made. Ties
   // keep the subscription first.
   auto sub_it = subscriptions_.begin();
@@ -322,7 +351,8 @@ void LiveBlocking::Resubscribe() {
   }
 }
 
-std::string LiveBlocking::DecodeChallenge(std::chrono::milliseconds timeout) {
+template <typename Fsm>
+std::string LiveBlocking<Fsm>::DecodeChallenge(std::chrono::milliseconds timeout) {
   static constexpr auto kMethodName = "LiveBlocking::DecodeChallenge";
   const auto result =
       connection_.ReadSome(buffer_.WriteBegin(), buffer_.WriteCapacity(), timeout);
@@ -383,7 +413,8 @@ std::string LiveBlocking::DecodeChallenge(std::chrono::milliseconds timeout) {
   return challenge_line.substr(equal_pos + 1);
 }
 
-std::string LiveBlocking::DetermineGateway() const {
+template <typename Fsm>
+std::string LiveBlocking<Fsm>::DetermineGateway() const {
   std::ostringstream gateway;
   for (const char c : dataset_) {
     gateway << (c == '.' ? '-' : static_cast<char>(std::tolower(c)));
@@ -392,7 +423,8 @@ std::string LiveBlocking::DetermineGateway() const {
   return gateway.str();
 }
 
-std::uint64_t LiveBlocking::Authenticate() {
+template <typename Fsm>
+std::uint64_t LiveBlocking<Fsm>::Authenticate() {
   static constexpr auto kMethodName = "LiveBlocking::Authenticate";
   const auto deadline = std::chrono::steady_clock::now() +
                         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -425,14 +457,16 @@ std::uint64_t LiveBlocking::Authenticate() {
   return session_id;
 }
 
-std::string LiveBlocking::GenerateCramReply(std::string_view challenge_key) {
+template <typename Fsm>
+std::string LiveBlocking<Fsm>::GenerateCramReply(std::string_view challenge_key) {
   std::ostringstream auth_stream;
   auth_stream << detail::Sha256Hash(challenge_key) << '-'
               << key_.substr(kApiKeyLength - kBucketIdLength);
   return auth_stream.str();
 }
 
-std::string LiveBlocking::EncodeAuthReq(std::string_view auth) {
+template <typename Fsm>
+std::string LiveBlocking<Fsm>::EncodeAuthReq(std::string_view auth) {
   std::ostringstream req_stream;
   req_stream << "auth=" << auth << "|dataset=" << dataset_ << "|encoding=dbn|"
              << "ts_out=" << send_ts_out_ << "|compression=" << compression_
@@ -451,7 +485,8 @@ std::string LiveBlocking::EncodeAuthReq(std::string_view auth) {
   return req_stream.str();
 }
 
-std::uint64_t LiveBlocking::DecodeAuthResp(std::chrono::milliseconds timeout) {
+template <typename Fsm>
+std::uint64_t LiveBlocking<Fsm>::DecodeAuthResp(std::chrono::milliseconds timeout) {
   // handle split packet read
   const std::byte* newline_ptr;
   buffer_.Clear();
@@ -524,7 +559,8 @@ std::uint64_t LiveBlocking::DecodeAuthResp(std::chrono::milliseconds timeout) {
   return session_id;
 }
 
-void LiveBlocking::IncrementSubCounter() {
+template <typename Fsm>
+void LiveBlocking<Fsm>::IncrementSubCounter() {
   if (sub_counter_ == std::numeric_limits<uint32_t>::max()) {
     log_receiver_->Receive(LogLevel::Warning,
                            "[LiveBlocking::Subscribe] Exhausted all subscription IDs");
@@ -533,11 +569,13 @@ void LiveBlocking::IncrementSubCounter() {
   }
 }
 
-databento::IReadable::Result LiveBlocking::FillBuffer() {
+template <typename Fsm>
+databento::IReadable::Result LiveBlocking<Fsm>::FillBuffer() {
   return FillBuffer(HeartbeatTimeout());
 }
 
-databento::IReadable::Result LiveBlocking::FillBuffer(
+template <typename Fsm>
+databento::IReadable::Result LiveBlocking<Fsm>::FillBuffer(
     std::chrono::milliseconds timeout) {
   std::size_t length{};
   auto* space = fsm_.Space(&length);
@@ -549,14 +587,16 @@ databento::IReadable::Result LiveBlocking::FillBuffer(
   return read_res;
 }
 
-std::chrono::milliseconds LiveBlocking::HeartbeatTimeout() const {
+template <typename Fsm>
+std::chrono::milliseconds LiveBlocking<Fsm>::HeartbeatTimeout() const {
   if (heartbeat_interval_) {
     return std::chrono::milliseconds{*heartbeat_interval_ + kHeartbeatTimeoutMargin};
   }
   return std::chrono::milliseconds{kDefaultHeartbeatTimeout};
 }
 
-void LiveBlocking::CheckHeartbeatTimeout() const {
+template <typename Fsm>
+void LiveBlocking<Fsm>::CheckHeartbeatTimeout() const {
   const auto timeout = heartbeat_interval_.has_value()
                            ? *heartbeat_interval_ + kHeartbeatTimeoutMargin
                            : kDefaultHeartbeatTimeout;
@@ -567,15 +607,18 @@ void LiveBlocking::CheckHeartbeatTimeout() const {
   }
 }
 
-void LiveBlocking::LogRecord() const {
-  if (fsm_.LastRecord().RType() == RType::System) {
+template <typename Fsm>
+void LiveBlocking<Fsm>::LogRecord() const {
+  const auto rtype = fsm_.LastRecord().Header().rtype;
+  if (rtype == RType::System) {
     LogSystemRecord();
-  } else if (fsm_.LastRecord().RType() == RType::Error) {
+  } else if (rtype == RType::Error) {
     LogErrorRecord();
   }
 }
 
-void LiveBlocking::LogSystemRecord() const {
+template <typename Fsm>
+void LiveBlocking<Fsm>::LogSystemRecord() const {
   static constexpr auto kMethodName = "[LiveBlocking::LogSystemRecord]";
 
   std::ostringstream ss;
@@ -586,9 +629,7 @@ void LiveBlocking::LogSystemRecord() const {
       log_receiver_->Receive(LogLevel::Debug, ss.str());
     }
   };
-
-  if (fsm_.LastRecord().Size() >= sizeof(SystemMsg)) {
-    const auto& system = fsm_.LastRecord().Get<SystemMsg>();
+  const auto log_system = [this, &ss, &log_heartbeat](const auto& system) {
     LogLevel level{};
     switch (system.code) {
       case SystemCode::Heartbeat: {
@@ -613,9 +654,20 @@ void LiveBlocking::LogSystemRecord() const {
          << " and message: " << system.Msg();
       log_receiver_->Receive(level, ss.str());
     }
+  };
+
+  if constexpr (std::is_same_v<RecordType, v4::Record>) {
+    if (const auto* system = fsm_.LastRecord().template GetIf<v4::SystemMsg>()) {
+      log_system(*system);
+    } else if (log_receiver_->ShouldLog(LogLevel::Info)) {
+      ss << kMethodName << " Received system message with an unexpected layout";
+      log_receiver_->Receive(LogLevel::Info, ss.str());
+    }
+  } else if (fsm_.LastRecord().Size() >= sizeof(SystemMsg)) {
+    log_system(fsm_.LastRecord().template Get<SystemMsg>());
   } else {
     // v1 path with explicit UpgradePolicy::AsIs
-    const auto& system = fsm_.LastRecord().Get<v1::SystemMsg>();
+    const auto& system = fsm_.LastRecord().template Get<v1::SystemMsg>();
     if (system.IsHeartbeat()) {
       log_heartbeat();
     } else if (log_receiver_->ShouldLog(LogLevel::Info)) {
@@ -626,18 +678,32 @@ void LiveBlocking::LogSystemRecord() const {
   }
 }
 
-void LiveBlocking::LogErrorRecord() const {
+template <typename Fsm>
+void LiveBlocking<Fsm>::LogErrorRecord() const {
   static constexpr auto kMethodName = "[LiveBlocking::LogErrorRecord]";
 
   std::ostringstream ss;
   ss << kMethodName;
-  if (fsm_.LastRecord().Size() >= sizeof(ErrorMsg)) {
-    const auto& error = fsm_.LastRecord().Get<ErrorMsg>();
+  const auto log_error = [&ss](const auto& error) {
     ss << " Received error with code: " << error.code
        << " and message: " << error.Err();
+  };
+  if constexpr (std::is_same_v<RecordType, v4::Record>) {
+    if (const auto* error = fsm_.LastRecord().template GetIf<v4::ErrorMsg>()) {
+      log_error(*error);
+    } else {
+      ss << " Received error with an unexpected layout";
+    }
+  } else if (fsm_.LastRecord().Size() >= sizeof(ErrorMsg)) {
+    log_error(fsm_.LastRecord().template Get<ErrorMsg>());
   } else {
-    const auto& error = fsm_.LastRecord().Get<v1::ErrorMsg>();
+    const auto& error = fsm_.LastRecord().template Get<v1::ErrorMsg>();
     ss << " Received error with message: " << error.Err();
   }
   log_receiver_->Receive(LogLevel::Error, ss.str());
 }
+
+namespace databento {
+template class detail::LiveBlocking<detail::DbnFsm>;
+template class detail::LiveBlocking<v4::detail::DbnFsm>;
+}  // namespace databento

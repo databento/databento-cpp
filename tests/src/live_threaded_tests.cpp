@@ -21,8 +21,12 @@
 #include "databento/record.hpp"
 #include "databento/symbology.hpp"
 #include "databento/timeseries.hpp"
+#include "databento/v4.hpp"
+#include "databento/v4/dbn_store.hpp"
+#include "databento/v4/live.hpp"
 #include "mock/mock_log_receiver.hpp"
 #include "mock/mock_lsg_server.hpp"
+#include "zstd_file.hpp"
 
 namespace databento::tests {
 class LiveThreadedTests : public testing::Test {
@@ -475,5 +479,44 @@ TEST_F(LiveThreadedTests, TestBlockForStopTimeout) {
                             .BuildThreaded();
   target.Start([](const Record&) { return KeepGoing::Continue; });
   ASSERT_EQ(target.BlockForStop(std::chrono::milliseconds{100}), KeepGoing::Continue);
+}
+TEST_F(LiveThreadedTests, TestV4Basic) {
+  constexpr auto kFixture = TEST_DATA_DIR "/test_data.trades.v4.dbn.zst";
+  std::vector<v4::TradeMsg> expected;
+  v4::DbnStore store{kFixture};
+  while (const auto* record = store.NextRecord()) {
+    expected.emplace_back(record->Get<v4::TradeMsg>());
+  }
+  ASSERT_EQ(expected.size(), 2);
+  const mock::MockLsgServer mock_server{
+      dataset::kGlbxMdp3, kTsOut, [kFixture](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        EXPECT_EQ(self.Receive(), "start_session\n");
+        const auto stream = ReadZstdFile(kFixture);
+        self.Send(
+            std::string{reinterpret_cast<const char*>(stream.data()), stream.size()});
+      }};
+
+  v4::LiveThreaded target = v4::LiveBuilder{}
+                                .SetLogReceiver(&logger_)
+                                .SetKey(kKey)
+                                .SetDataset(dataset::kGlbxMdp3)
+                                .SetSendTsOut(kTsOut)
+                                .SetAddress(kLocalhost, mock_server.Port())
+                                .BuildThreaded();
+  std::optional<Metadata> metadata;
+  std::vector<v4::TradeMsg> trades;
+  target.Start([&metadata](Metadata&& md) { metadata = std::move(md); },
+               [&trades, &expected](const v4::Record& rec) {
+                 trades.emplace_back(rec.Get<v4::TradeMsg>());
+                 return trades.size() < expected.size() ? KeepGoing::Continue
+                                                        : KeepGoing::Stop;
+               });
+  target.BlockForStop();
+  ASSERT_TRUE(metadata.has_value());
+  EXPECT_EQ(metadata->version, 4);
+  EXPECT_TRUE(metadata->layout.has_value());
+  EXPECT_EQ(trades, expected);
 }
 }  // namespace databento::tests

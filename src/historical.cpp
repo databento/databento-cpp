@@ -27,9 +27,11 @@
 #include "databento/log.hpp"
 #include "databento/metadata.hpp"
 #include "databento/timeseries.hpp"
+#include "databento/v4/detail/dbn_buffer_decoder.hpp"
+#include "databento/v4/historical.hpp"
 #include "detail/httplib.hpp"
 
-using databento::Historical;
+using databento::detail::Historical;
 
 namespace {
 std::string BuildBatchPath(const char* slug) {
@@ -210,22 +212,26 @@ void VerifyHash(databento::ILogReceiver* log_receiver,
 }
 }  // namespace
 
-databento::HistoricalBuilder Historical::Builder() {
-  return databento::HistoricalBuilder{};
+template <typename Fsm>
+databento::detail::HistoricalBuilder<Fsm> Historical<Fsm>::Builder() {
+  return HistoricalBuilder<Fsm>{};
 }
 
-Historical::Historical(ILogReceiver* log_receiver, std::string key,
-                       HistoricalGateway gateway)
+template <typename Fsm>
+Historical<Fsm>::Historical(ILogReceiver* log_receiver, std::string key,
+                            HistoricalGateway gateway)
     : log_receiver_{log_receiver},
       key_{std::move(key)},
       gateway_{UrlFromGateway(gateway)},
-      upgrade_policy_{VersionUpgradePolicy::UpgradeToV3},
+      upgrade_policy_{Fsm::kDefaultUpgradePolicy},
       client_{log_receiver, key_, gateway_, std::nullopt} {}
 
-Historical::Historical(ILogReceiver* log_receiver, std::string key,
-                       HistoricalGateway gateway, VersionUpgradePolicy upgrade_policy,
-                       std::string user_agent_ext,
-                       std::optional<HttpClientCallback> http_client_callback)
+template <typename Fsm>
+Historical<Fsm>::Historical(ILogReceiver* log_receiver, std::string key,
+                            HistoricalGateway gateway,
+                            VersionUpgradePolicy upgrade_policy,
+                            std::string user_agent_ext,
+                            std::optional<HttpClientCallback> http_client_callback)
     : log_receiver_{log_receiver},
       key_{std::move(key)},
       gateway_{UrlFromGateway(gateway)},
@@ -233,10 +239,12 @@ Historical::Historical(ILogReceiver* log_receiver, std::string key,
       upgrade_policy_{upgrade_policy},
       client_{log_receiver, key_, gateway_, std::move(http_client_callback)} {}
 
-Historical::Historical(ILogReceiver* log_receiver, std::string key, std::string gateway,
-                       std::uint16_t port, VersionUpgradePolicy upgrade_policy,
-                       std::string user_agent_ext,
-                       std::optional<HttpClientCallback> http_client_callback)
+template <typename Fsm>
+Historical<Fsm>::Historical(ILogReceiver* log_receiver, std::string key,
+                            std::string gateway, std::uint16_t port,
+                            VersionUpgradePolicy upgrade_policy,
+                            std::string user_agent_ext,
+                            std::optional<HttpClientCallback> http_client_callback)
     : log_receiver_{log_receiver},
       key_{std::move(key)},
       gateway_{std::move(gateway)},
@@ -246,7 +254,8 @@ Historical::Historical(ILogReceiver* log_receiver, std::string key, std::string 
 
 constexpr std::string_view kBatchSubmitJobEndpoint = "Historical::BatchSubmitJob";
 
-databento::BatchJob Historical::BatchSubmitJob(
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchSubmitJob(
     const std::string& dataset, const std::vector<std::string>& symbols, Schema schema,
     const DateTimeRange<UnixNanos>& datetime_range) {
   return this->BatchSubmitJob(dataset, symbols, schema, datetime_range,
@@ -254,7 +263,8 @@ databento::BatchJob Historical::BatchSubmitJob(
                               SplitDuration::Day, {}, Delivery::Download,
                               kDefaultSTypeIn, kDefaultSTypeOut, {});
 }
-databento::BatchJob Historical::BatchSubmitJob(
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchSubmitJob(
     const std::string& dataset, const std::vector<std::string>& symbols, Schema schema,
     const DateTimeRange<std::string>& datetime_range) {
   return this->BatchSubmitJob(dataset, symbols, schema, datetime_range,
@@ -262,7 +272,8 @@ databento::BatchJob Historical::BatchSubmitJob(
                               SplitDuration::Day, {}, Delivery::Download,
                               kDefaultSTypeIn, kDefaultSTypeOut, {});
 }
-databento::BatchJob Historical::BatchSubmitJob(
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchSubmitJob(
     const std::string& dataset, const std::vector<std::string>& symbols, Schema schema,
     const DateTimeRange<UnixNanos>& datetime_range, Encoding encoding,
     Compression compression, bool pretty_px, bool pretty_ts, bool map_symbols,
@@ -288,7 +299,8 @@ databento::BatchJob Historical::BatchSubmitJob(
   detail::SetIfPositive(&params, "limit", limit);
   return this->BatchSubmitJob(params);
 }
-databento::BatchJob Historical::BatchSubmitJob(
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchSubmitJob(
     const std::string& dataset, const std::vector<std::string>& symbols, Schema schema,
     const DateTimeRange<std::string>& datetime_range, Encoding encoding,
     Compression compression, bool pretty_px, bool pretty_ts, bool map_symbols,
@@ -314,32 +326,37 @@ databento::BatchJob Historical::BatchSubmitJob(
   detail::SetIfPositive(&params, "limit", limit);
   return this->BatchSubmitJob(params);
 }
-databento::BatchJob Historical::BatchSubmitJob(const detail::HttpParams& params) {
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchSubmitJob(const detail::HttpParams& params) {
   static const std::string kPath = ::BuildBatchPath(".submit_job");
   const nlohmann::json json = client_.PostJson(kPath, params);
   return ::Parse("BatchSubmitJob", json);
 }
 
-std::vector<databento::BatchJobShort> Historical::BatchListJobs() {
+template <typename Fsm>
+std::vector<databento::BatchJobShort> Historical<Fsm>::BatchListJobs() {
   static const std::vector<JobState> kDefaultStates = {
       JobState::Queued, JobState::Processing, JobState::Done};
   return this->BatchListJobs(kDefaultStates, UnixNanos{});
 }
-std::vector<databento::BatchJobShort> Historical::BatchListJobs(
+template <typename Fsm>
+std::vector<databento::BatchJobShort> Historical<Fsm>::BatchListJobs(
     const std::vector<databento::JobState>& states, UnixNanos since) {
   detail::HttpParams params;
   detail::SetIfNotEmpty(&params, "states", states);
   detail::SetIfPositive(&params, "since", since.time_since_epoch().count());
   return this->BatchListJobs(params);
 }
-std::vector<databento::BatchJobShort> Historical::BatchListJobs(
+template <typename Fsm>
+std::vector<databento::BatchJobShort> Historical<Fsm>::BatchListJobs(
     const std::vector<databento::JobState>& states, const std::string& since) {
   detail::HttpParams params;
   detail::SetIfNotEmpty(&params, "states", states);
   detail::SetIfNotEmpty(&params, "since", since);
   return this->BatchListJobs(params);
 }
-std::vector<databento::BatchJobShort> Historical::BatchListJobs(
+template <typename Fsm>
+std::vector<databento::BatchJobShort> Historical<Fsm>::BatchListJobs(
     const detail::HttpParams& params) {
   static const std::string kEndpoint = "Historical::BatchListJobs";
   static const std::string kPath = ::BuildBatchPath(".list_jobs");
@@ -354,7 +371,8 @@ std::vector<databento::BatchJobShort> Historical::BatchListJobs(
   return jobs;
 }
 
-std::vector<databento::BatchFileDesc> Historical::BatchListFiles(
+template <typename Fsm>
+std::vector<databento::BatchFileDesc> Historical<Fsm>::BatchListFiles(
     const std::string& job_id) {
   static const std::string kEndpoint = "Historical::BatchListFiles";
   static const std::string kPath = ::BuildBatchPath(".list_files");
@@ -380,7 +398,8 @@ std::vector<databento::BatchFileDesc> Historical::BatchListFiles(
   return files;
 }
 
-databento::BatchJob Historical::BatchGetJobDetails(const std::string& job_id) {
+template <typename Fsm>
+databento::BatchJob Historical<Fsm>::BatchGetJobDetails(const std::string& job_id) {
   static const std::string kEndpoint = "Historical::BatchGetJobDetails";
   static const std::string kPath = ::BuildBatchPath(".get_job_details");
 
@@ -389,7 +408,8 @@ databento::BatchJob Historical::BatchGetJobDetails(const std::string& job_id) {
   return ::Parse(kEndpoint, json);
 }
 
-std::vector<std::filesystem::path> Historical::BatchDownload(
+template <typename Fsm>
+std::vector<std::filesystem::path> Historical<Fsm>::BatchDownload(
     const std::filesystem::path& output_dir, const std::string& job_id) {
   TryCreateDir(output_dir);
   const std::filesystem::path job_dir = output_dir / job_id;
@@ -403,7 +423,8 @@ std::vector<std::filesystem::path> Historical::BatchDownload(
   }
   return paths;
 }
-std::filesystem::path Historical::BatchDownload(
+template <typename Fsm>
+std::filesystem::path Historical<Fsm>::BatchDownload(
     const std::filesystem::path& output_dir, const std::string& job_id,
     const std::string& filename_to_download) {
   TryCreateDir(output_dir);
@@ -425,9 +446,10 @@ std::filesystem::path Historical::BatchDownload(
   return output_path;
 }
 
-void Historical::DownloadFile(const std::string& url,
-                              const std::filesystem::path& output_path,
-                              std::string_view hash, std::uint64_t exp_size) {
+template <typename Fsm>
+void Historical<Fsm>::DownloadFile(const std::string& url,
+                                   const std::filesystem::path& output_path,
+                                   std::string_view hash, std::uint64_t exp_size) {
   static constexpr auto kMethod = "Historical::DownloadFile";
   // extract path from URL
   const std::string path = [&url] {
@@ -522,7 +544,8 @@ void Historical::DownloadFile(const std::string& url,
   }
 }
 
-std::vector<databento::PublisherDetail> Historical::MetadataListPublishers() {
+template <typename Fsm>
+std::vector<databento::PublisherDetail> Historical<Fsm>::MetadataListPublishers() {
   static const std::string kEndpoint = "Historical::MetadataListPublishers";
   static const std::string kPath = ::BuildMetadataPath(".list_publishers");
   const nlohmann::json json = client_.GetJson(kPath, detail::HttpParams{});
@@ -546,10 +569,13 @@ std::vector<databento::PublisherDetail> Historical::MetadataListPublishers() {
   return publisher_details;
 }
 
-std::vector<std::string> Historical::MetadataListDatasets() {
+template <typename Fsm>
+std::vector<std::string> Historical<Fsm>::MetadataListDatasets() {
   return this->MetadataListDatasets(DateRange{{}});
 }
-std::vector<std::string> Historical::MetadataListDatasets(const DateRange& date_range) {
+template <typename Fsm>
+std::vector<std::string> Historical<Fsm>::MetadataListDatasets(
+    const DateRange& date_range) {
   static const std::string kEndpoint = "Historical::MetadataListDatasets";
   static const std::string kPath = ::BuildMetadataPath(".list_datasets");
   detail::HttpParams params{};
@@ -572,7 +598,8 @@ std::vector<std::string> Historical::MetadataListDatasets(const DateRange& date_
   return datasets;
 }
 
-std::vector<databento::Schema> Historical::MetadataListSchemas(
+template <typename Fsm>
+std::vector<databento::Schema> Historical<Fsm>::MetadataListSchemas(
     const std::string& dataset) {
   static const std::string kEndpoint = "Historical::MetadataListSchemas";
   static const std::string kPath = ::BuildMetadataPath(".list_schemas");
@@ -592,12 +619,14 @@ std::vector<databento::Schema> Historical::MetadataListSchemas(
   return schemas;
 }
 
-std::vector<databento::FieldDetail> Historical::MetadataListFields(Encoding encoding,
-                                                                   Schema schema) {
+template <typename Fsm>
+std::vector<databento::FieldDetail> Historical<Fsm>::MetadataListFields(
+    Encoding encoding, Schema schema) {
   return this->MetadataListFields(encoding, schema, "");
 }
 
-std::vector<databento::FieldDetail> Historical::MetadataListFields(
+template <typename Fsm>
+std::vector<databento::FieldDetail> Historical<Fsm>::MetadataListFields(
     Encoding encoding, Schema schema, const std::string& dataset) {
   static const std::string kEndpoint = "Historical::MetadataListFields";
   static const std::string kPath = ::BuildMetadataPath(".list_fields");
@@ -623,7 +652,8 @@ std::vector<databento::FieldDetail> Historical::MetadataListFields(
   return field_details;
 }
 
-std::vector<databento::UnitPricesForMode> Historical::MetadataListUnitPrices(
+template <typename Fsm>
+std::vector<databento::UnitPricesForMode> Historical<Fsm>::MetadataListUnitPrices(
     const std::string& dataset) {
   static const std::string kEndpoint = "Historical::MetadataListUnitPrices";
   static const std::string kPath = ::BuildMetadataPath(".list_unit_prices");
@@ -658,20 +688,24 @@ std::vector<databento::UnitPricesForMode> Historical::MetadataListUnitPrices(
   return res;
 }
 
-std::vector<databento::DatasetConditionDetail> Historical::MetadataGetDatasetCondition(
-    const std::string& dataset) {
+template <typename Fsm>
+std::vector<databento::DatasetConditionDetail>
+Historical<Fsm>::MetadataGetDatasetCondition(const std::string& dataset) {
   return MetadataGetDatasetCondition(detail::HttpParams{{"dataset", dataset}});
 }
 
-std::vector<databento::DatasetConditionDetail> Historical::MetadataGetDatasetCondition(
-    const std::string& dataset, const DateRange& date_range) {
+template <typename Fsm>
+std::vector<databento::DatasetConditionDetail>
+Historical<Fsm>::MetadataGetDatasetCondition(const std::string& dataset,
+                                             const DateRange& date_range) {
   detail::HttpParams params{{"dataset", dataset}, {"start_date", date_range.start}};
   detail::SetIfNotEmpty(&params, "end_date", date_range.end);
   return MetadataGetDatasetCondition(params);
 }
 
-std::vector<databento::DatasetConditionDetail> Historical::MetadataGetDatasetCondition(
-    const detail::HttpParams& params) {
+template <typename Fsm>
+std::vector<databento::DatasetConditionDetail>
+Historical<Fsm>::MetadataGetDatasetCondition(const detail::HttpParams& params) {
   static const std::string kEndpoint = "Historical::MetadataGetDatasetCondition";
   static const std::string kPath = ::BuildMetadataPath(".get_dataset_condition");
   const nlohmann::json json = client_.GetJson(kPath, params);
@@ -695,7 +729,8 @@ std::vector<databento::DatasetConditionDetail> Historical::MetadataGetDatasetCon
   return details;
 }
 
-databento::DatasetRange Historical::MetadataGetDatasetRange(
+template <typename Fsm>
+databento::DatasetRange Historical<Fsm>::MetadataGetDatasetRange(
     const std::string& dataset) {
   static const std::string kEndpoint = "Historical::GetDatasetRange";
   static const std::string kPath = ::BuildMetadataPath(".get_dataset_range");
@@ -726,19 +761,22 @@ databento::DatasetRange Historical::MetadataGetDatasetRange(
 constexpr std::string_view kMetadataGetRecordCountEndpoint =
     "Historical::MetadataGetRecordCount";
 
-std::uint64_t Historical::MetadataGetRecordCount(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetRecordCount(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->MetadataGetRecordCount(dataset, datetime_range, symbols, schema,
                                       kDefaultSTypeIn, {});
 }
-std::uint64_t Historical::MetadataGetRecordCount(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetRecordCount(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->MetadataGetRecordCount(dataset, datetime_range, symbols, schema,
                                       kDefaultSTypeIn, {});
 }
-std::uint64_t Historical::MetadataGetRecordCount(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetRecordCount(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     std::uint64_t limit) {
@@ -752,7 +790,8 @@ std::uint64_t Historical::MetadataGetRecordCount(
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetRecordCount(params);
 }
-std::uint64_t Historical::MetadataGetRecordCount(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetRecordCount(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     std::uint64_t limit) {
@@ -766,7 +805,9 @@ std::uint64_t Historical::MetadataGetRecordCount(
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetRecordCount(params);
 }
-std::uint64_t Historical::MetadataGetRecordCount(const detail::HttpParams& params) {
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetRecordCount(
+    const detail::HttpParams& params) {
   static const std::string kPath = ::BuildMetadataPath(".get_record_count");
   const nlohmann::json json = client_.PostJson(kPath, params);
   if (!json.is_number_unsigned()) {
@@ -779,19 +820,22 @@ std::uint64_t Historical::MetadataGetRecordCount(const detail::HttpParams& param
 constexpr std::string_view kMetadataGetBillableSizeEndpoint =
     "Historical::MetadataGetBillableSize";
 
-std::uint64_t Historical::MetadataGetBillableSize(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetBillableSize(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->MetadataGetBillableSize(dataset, datetime_range, symbols, schema,
                                        kDefaultSTypeIn, {});
 }
-std::uint64_t Historical::MetadataGetBillableSize(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetBillableSize(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->MetadataGetBillableSize(dataset, datetime_range, symbols, schema,
                                        kDefaultSTypeIn, {});
 }
-std::uint64_t Historical::MetadataGetBillableSize(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetBillableSize(
 
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
@@ -806,7 +850,8 @@ std::uint64_t Historical::MetadataGetBillableSize(
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetBillableSize(params);
 }
-std::uint64_t Historical::MetadataGetBillableSize(
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetBillableSize(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     std::uint64_t limit) {
@@ -820,7 +865,9 @@ std::uint64_t Historical::MetadataGetBillableSize(
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetBillableSize(params);
 }
-std::uint64_t Historical::MetadataGetBillableSize(const detail::HttpParams& params) {
+template <typename Fsm>
+std::uint64_t Historical<Fsm>::MetadataGetBillableSize(
+    const detail::HttpParams& params) {
   static const std::string kPath = ::BuildMetadataPath(".get_billable_size");
   const nlohmann::json json = client_.PostJson(kPath, params);
   if (!json.is_number_unsigned()) {
@@ -832,24 +879,27 @@ std::uint64_t Historical::MetadataGetBillableSize(const detail::HttpParams& para
 
 constexpr std::string_view kMetadataGetCostEndpoint = "Historical::MetadataGetCost";
 
-double Historical::MetadataGetCost(const std::string& dataset,
-                                   const DateTimeRange<UnixNanos>& datetime_range,
-                                   const std::vector<std::string>& symbols,
-                                   Schema schema) {
+template <typename Fsm>
+double Historical<Fsm>::MetadataGetCost(const std::string& dataset,
+                                        const DateTimeRange<UnixNanos>& datetime_range,
+                                        const std::vector<std::string>& symbols,
+                                        Schema schema) {
   return this->MetadataGetCost(dataset, datetime_range, symbols, schema,
                                kDefaultSTypeIn, {});
 }
-double Historical::MetadataGetCost(const std::string& dataset,
-                                   const DateTimeRange<std::string>& datetime_range,
-                                   const std::vector<std::string>& symbols,
-                                   Schema schema) {
+template <typename Fsm>
+double Historical<Fsm>::MetadataGetCost(
+    const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+    const std::vector<std::string>& symbols, Schema schema) {
   return this->MetadataGetCost(dataset, datetime_range, symbols, schema,
                                kDefaultSTypeIn, {});
 }
-double Historical::MetadataGetCost(const std::string& dataset,
-                                   const DateTimeRange<UnixNanos>& datetime_range,
-                                   const std::vector<std::string>& symbols,
-                                   Schema schema, SType stype_in, std::uint64_t limit) {
+template <typename Fsm>
+double Historical<Fsm>::MetadataGetCost(const std::string& dataset,
+                                        const DateTimeRange<UnixNanos>& datetime_range,
+                                        const std::vector<std::string>& symbols,
+                                        Schema schema, SType stype_in,
+                                        std::uint64_t limit) {
   detail::HttpParams params{
       {"dataset", dataset},
       {"start", ToString(datetime_range.start)},
@@ -860,10 +910,11 @@ double Historical::MetadataGetCost(const std::string& dataset,
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetCost(params);
 }
-double Historical::MetadataGetCost(const std::string& dataset,
-                                   const DateTimeRange<std::string>& datetime_range,
-                                   const std::vector<std::string>& symbols,
-                                   Schema schema, SType stype_in, std::uint64_t limit) {
+template <typename Fsm>
+double Historical<Fsm>::MetadataGetCost(
+    const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+    const std::vector<std::string>& symbols, Schema schema, SType stype_in,
+    std::uint64_t limit) {
   detail::HttpParams params{
       {"dataset", dataset},
       {"start", datetime_range.start},
@@ -874,7 +925,8 @@ double Historical::MetadataGetCost(const std::string& dataset,
   detail::SetIfPositive(&params, "limit", limit);
   return this->MetadataGetCost(params);
 }
-double Historical::MetadataGetCost(const detail::HttpParams& params) {
+template <typename Fsm>
+double Historical<Fsm>::MetadataGetCost(const detail::HttpParams& params) {
   static const std::string kPath = ::BuildMetadataPath(".get_cost");
   const nlohmann::json json = client_.PostJson(kPath, params);
   if (!json.is_number()) {
@@ -884,7 +936,8 @@ double Historical::MetadataGetCost(const detail::HttpParams& params) {
   return json;
 }
 
-databento::SymbologyResolution Historical::SymbologyResolve(
+template <typename Fsm>
+databento::SymbologyResolution Historical<Fsm>::SymbologyResolve(
     const std::string& dataset, const std::vector<std::string>& symbols, SType stype_in,
     SType stype_out, const DateRange& date_range) {
   static const std::string kEndpoint = "Historical::SymbologyResolve";
@@ -958,29 +1011,31 @@ static const std::string& TimeseriesGetRangePath() {
   return kPath;
 }
 
-void Historical::TimeseriesGetRange(const std::string& dataset,
-                                    const DateTimeRange<UnixNanos>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema,
-                                    const RecordCallback& record_callback) {
+template <typename Fsm>
+void Historical<Fsm>::TimeseriesGetRange(const std::string& dataset,
+                                         const DateTimeRange<UnixNanos>& datetime_range,
+                                         const std::vector<std::string>& symbols,
+                                         Schema schema,
+                                         const RecordCallback& record_callback) {
   this->TimeseriesGetRange(dataset, datetime_range, symbols, schema, kDefaultSTypeIn,
                            kDefaultSTypeOut, {}, {}, record_callback);
 }
-void Historical::TimeseriesGetRange(const std::string& dataset,
-                                    const DateTimeRange<std::string>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema,
-                                    const RecordCallback& record_callback) {
+template <typename Fsm>
+void Historical<Fsm>::TimeseriesGetRange(
+    const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+    const std::vector<std::string>& symbols, Schema schema,
+    const RecordCallback& record_callback) {
   this->TimeseriesGetRange(dataset, datetime_range, symbols, schema, kDefaultSTypeIn,
                            kDefaultSTypeOut, {}, {}, record_callback);
 }
-void Historical::TimeseriesGetRange(const std::string& dataset,
-                                    const DateTimeRange<UnixNanos>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema, SType stype_in, SType stype_out,
-                                    std::uint64_t limit,
-                                    const MetadataCallback& metadata_callback,
-                                    const RecordCallback& record_callback) {
+template <typename Fsm>
+void Historical<Fsm>::TimeseriesGetRange(const std::string& dataset,
+                                         const DateTimeRange<UnixNanos>& datetime_range,
+                                         const std::vector<std::string>& symbols,
+                                         Schema schema, SType stype_in, SType stype_out,
+                                         std::uint64_t limit,
+                                         const MetadataCallback& metadata_callback,
+                                         const RecordCallback& record_callback) {
   detail::HttpParams params{
       {"dataset", dataset},
       {"encoding", "dbn"},
@@ -995,13 +1050,12 @@ void Historical::TimeseriesGetRange(const std::string& dataset,
 
   this->TimeseriesGetRange(params, metadata_callback, record_callback);
 }
-void Historical::TimeseriesGetRange(const std::string& dataset,
-                                    const DateTimeRange<std::string>& datetime_range,
-                                    const std::vector<std::string>& symbols,
-                                    Schema schema, SType stype_in, SType stype_out,
-                                    std::uint64_t limit,
-                                    const MetadataCallback& metadata_callback,
-                                    const RecordCallback& record_callback) {
+template <typename Fsm>
+void Historical<Fsm>::TimeseriesGetRange(
+    const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
+    const std::vector<std::string>& symbols, Schema schema, SType stype_in,
+    SType stype_out, std::uint64_t limit, const MetadataCallback& metadata_callback,
+    const RecordCallback& record_callback) {
   detail::HttpParams params{
       {"dataset", dataset},
       {"encoding", "dbn"},
@@ -1022,11 +1076,12 @@ enum class DecoderState : std::uint8_t {
   Metadata,
   Records,
 };
-void Historical::TimeseriesGetRange(const detail::HttpParams& params,
-                                    const MetadataCallback& metadata_callback,
-                                    const RecordCallback& record_callback) {
-  detail::DbnBufferDecoder<detail::DbnFsm> decoder{upgrade_policy_, metadata_callback,
-                                                   record_callback};
+template <typename Fsm>
+void Historical<Fsm>::TimeseriesGetRange(const detail::HttpParams& params,
+                                         const MetadataCallback& metadata_callback,
+                                         const RecordCallback& record_callback) {
+  detail::DbnBufferDecoder<Fsm> decoder{upgrade_policy_, metadata_callback,
+                                        record_callback};
 
   bool early_exit = false;
   this->client_.PostRawStream(
@@ -1047,19 +1102,22 @@ void Historical::TimeseriesGetRange(const detail::HttpParams& params,
   }
 }
 
-databento::DbnStore Historical::TimeseriesGetRange(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRange(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->TimeseriesGetRange(dataset, datetime_range, symbols, schema,
                                   kDefaultSTypeIn, kDefaultSTypeOut, {});
 }
-databento::DbnStore Historical::TimeseriesGetRange(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRange(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema) {
   return this->TimeseriesGetRange(dataset, datetime_range, symbols, schema,
                                   kDefaultSTypeIn, kDefaultSTypeOut, {});
 }
-databento::DbnStore Historical::TimeseriesGetRange(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRange(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     SType stype_out, std::uint64_t limit) {
@@ -1076,7 +1134,8 @@ databento::DbnStore Historical::TimeseriesGetRange(
   detail::SetIfPositive(&params, "limit", limit);
   return this->TimeseriesGetRange(params);
 }
-databento::DbnStore Historical::TimeseriesGetRange(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRange(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     SType stype_out, std::uint64_t limit) {
@@ -1093,15 +1152,18 @@ databento::DbnStore Historical::TimeseriesGetRange(
   detail::SetIfPositive(&params, "limit", limit);
   return this->TimeseriesGetRange(params);
 }
-databento::DbnStore Historical::TimeseriesGetRange(const detail::HttpParams& params) {
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRange(
+    const detail::HttpParams& params) {
   auto stream = client_.OpenPostStream(TimeseriesGetRangePath(), params);
-  return DbnStore{log_receiver_, std::move(stream), upgrade_policy_};
+  return detail::DbnStore<Fsm>{log_receiver_, std::move(stream), upgrade_policy_};
 }
 
 constexpr std::string_view kTimeseriesGetRangeToFileEndpoint =
     "Historical::TimeseriesGetRangeToFile";
 
-databento::DbnStore Historical::TimeseriesGetRangeToFile(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema,
     const std::filesystem::path& file_path) {
@@ -1109,7 +1171,8 @@ databento::DbnStore Historical::TimeseriesGetRangeToFile(
                                         kDefaultSTypeIn, kDefaultSTypeOut, {},
                                         file_path);
 }
-databento::DbnStore Historical::TimeseriesGetRangeToFile(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema,
     const std::filesystem::path& file_path) {
@@ -1117,7 +1180,8 @@ databento::DbnStore Historical::TimeseriesGetRangeToFile(
                                         kDefaultSTypeIn, kDefaultSTypeOut, {},
                                         file_path);
 }
-databento::DbnStore Historical::TimeseriesGetRangeToFile(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
     const std::string& dataset, const DateTimeRange<UnixNanos>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     SType stype_out, std::uint64_t limit, const std::filesystem::path& file_path) {
@@ -1134,7 +1198,8 @@ databento::DbnStore Historical::TimeseriesGetRangeToFile(
   detail::SetIfPositive(&params, "limit", limit);
   return this->TimeseriesGetRangeToFile(params, file_path);
 }
-databento::DbnStore Historical::TimeseriesGetRangeToFile(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
     const std::string& dataset, const DateTimeRange<std::string>& datetime_range,
     const std::vector<std::string>& symbols, Schema schema, SType stype_in,
     SType stype_out, std::uint64_t limit, const std::filesystem::path& file_path) {
@@ -1151,7 +1216,8 @@ databento::DbnStore Historical::TimeseriesGetRangeToFile(
   detail::SetIfPositive(&params, "limit", limit);
   return this->TimeseriesGetRangeToFile(params, file_path);
 }
-databento::DbnStore Historical::TimeseriesGetRangeToFile(
+template <typename Fsm>
+databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
     const detail::HttpParams& params, const std::filesystem::path& file_path) {
   {
     OutFileStream out_file{file_path};
@@ -1162,12 +1228,13 @@ databento::DbnStore Historical::TimeseriesGetRangeToFile(
                                   return true;
                                 });
   }  // Flush out_file
-  return DbnStore{log_receiver_, file_path, upgrade_policy_};
+  return detail::DbnStore<Fsm>{log_receiver_, file_path, upgrade_policy_};
 }
 
-using databento::HistoricalBuilder;
+using databento::detail::HistoricalBuilder;
 
-HistoricalBuilder& HistoricalBuilder::SetKeyFromEnv() {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetKeyFromEnv() {
   char const* env_key = std::getenv("DATABENTO_API_KEY");
   if (env_key == nullptr) {
     throw Exception{"Expected environment variable DATABENTO_API_KEY to be set"};
@@ -1175,58 +1242,76 @@ HistoricalBuilder& HistoricalBuilder::SetKeyFromEnv() {
   return this->SetKey(env_key);
 }
 
-HistoricalBuilder& HistoricalBuilder::SetKey(std::string key) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetKey(std::string key) {
   key_ = std::move(key);
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::SetGateway(HistoricalGateway gateway) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetGateway(HistoricalGateway gateway) {
   gateway_ = gateway;
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::SetLogReceiver(ILogReceiver* log_receiver) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetLogReceiver(
+    ILogReceiver* log_receiver) {
   log_receiver_ = log_receiver;
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::SetUpgradePolicy(
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetUpgradePolicy(
     VersionUpgradePolicy upgrade_policy) {
   upgrade_policy_ = upgrade_policy;
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::SetAddress(std::string gateway,
-                                                 std::uint16_t port) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetAddress(std::string gateway,
+                                                           std::uint16_t port) {
   gateway_override_ = std::move(gateway);
   port_ = port;
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::ExtendUserAgent(std::string extension) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::ExtendUserAgent(std::string extension) {
   user_agent_ext_ = std::move(extension);
   return *this;
 }
 
-HistoricalBuilder& HistoricalBuilder::SetHttpClientConfig(HttpClientCallback callback) {
+template <typename Fsm>
+HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetHttpClientConfig(
+    HttpClientCallback callback) {
   http_client_callback_ = std::move(callback);
   return *this;
 }
 
-Historical HistoricalBuilder::Build() {
+template <typename Fsm>
+Historical<Fsm> HistoricalBuilder<Fsm>::Build() {
   if (key_.empty()) {
     throw Exception{"'key' is unset"};
   }
   if (log_receiver_ == nullptr) {
     log_receiver_ = databento::ILogReceiver::Default();
   }
+  const auto upgrade_policy = upgrade_policy_.value_or(Fsm::kDefaultUpgradePolicy);
   if (gateway_override_.empty()) {
-    return Historical{log_receiver_,   key_,
-                      gateway_,        upgrade_policy_,
-                      user_agent_ext_, http_client_callback_};
+    return Historical<Fsm>{log_receiver_,   key_,
+                           gateway_,        upgrade_policy,
+                           user_agent_ext_, http_client_callback_};
   }
-  return Historical{log_receiver_,        key_,
-                    gateway_override_,    port_,
-                    upgrade_policy_,      user_agent_ext_,
-                    http_client_callback_};
+  return Historical<Fsm>{log_receiver_,        key_,
+                         gateway_override_,    port_,
+                         upgrade_policy,       user_agent_ext_,
+                         http_client_callback_};
 }
+
+namespace databento {
+template class detail::Historical<detail::DbnFsm>;
+template class detail::Historical<v4::detail::DbnFsm>;
+template class detail::HistoricalBuilder<detail::DbnFsm>;
+template class detail::HistoricalBuilder<v4::detail::DbnFsm>;
+}  // namespace databento

@@ -28,9 +28,12 @@
 #include "databento/record.hpp"
 #include "databento/symbology.hpp"  // kAllSymbols
 #include "databento/timeseries.hpp"
+#include "databento/v4.hpp"
+#include "databento/v4/historical.hpp"
 #include "mock/mock_http_server.hpp"
 #include "mock/mock_log_receiver.hpp"
 #include "temp_file.hpp"
+#include "zstd_file.hpp"
 
 #ifdef _WIN32
 namespace {
@@ -54,6 +57,36 @@ class HistoricalTests : public ::testing::Test {
         .SetKey(kApiKey)
         .SetAddress("http://localhost", static_cast<std::uint16_t>(port))
         .Build();
+  }
+
+  v4::Historical V4Client(int port) {
+    return v4::HistoricalBuilder{}
+        .SetLogReceiver(&logger_)
+        .SetKey(kApiKey)
+        .SetAddress("http://localhost", static_cast<std::uint16_t>(port))
+        .Build();
+  }
+
+  void MockMboGetRange(const std::string& fixture) {
+    mock_server_.MockPostDbn("/v0/timeseries.get_range",
+                             {{"dataset", dataset::kGlbxMdp3},
+                              {"symbols", "ESH1"},
+                              {"schema", "mbo"},
+                              {"start", "2020-12-28"},
+                              {"end", "2020-12-29"},
+                              {"encoding", "dbn"},
+                              {"stype_in", "raw_symbol"},
+                              {"stype_out", "instrument_id"}},
+                             TEST_DATA_DIR "/" + fixture + ".dbn.zst");
+  }
+
+  static std::vector<v4::MboMsg> FixtureMbo(const std::string& fixture) {
+    v4::DbnStore store{TEST_DATA_DIR "/" + fixture + ".dbn.zst"};
+    std::vector<v4::MboMsg> res;
+    while (const auto* record = store.NextRecord()) {
+      res.emplace_back(record->Get<v4::MboMsg>());
+    }
+    return res;
   }
 
   std::filesystem::path tmp_path_{std::filesystem::temp_directory_path()};
@@ -916,6 +949,79 @@ TEST_F(HistoricalTests, TestTimeseriesGetRangeToFile) {
   ASSERT_EQ(counter, 2);
 }
 
+TEST_F(HistoricalTests, TestV4TimeseriesGetRange) {
+  MockMboGetRange("test_data.mbo.v4");
+  const auto port = mock_server_.ListenOnThread();
+
+  v4::Historical target = V4Client(port);
+  std::optional<Metadata> metadata;
+  std::vector<v4::MboMsg> mbo_records;
+  target.TimeseriesGetRange(
+      dataset::kGlbxMdp3, {"2020-12-28", "2020-12-29"}, {"ESH1"}, Schema::Mbo,
+      SType::RawSymbol, SType::InstrumentId, {},
+      [&metadata](Metadata&& md) { metadata = std::move(md); },
+      [&mbo_records](const v4::Record& record) {
+        mbo_records.emplace_back(record.Get<v4::MboMsg>());
+        return KeepGoing::Continue;
+      });
+  ASSERT_TRUE(metadata.has_value());
+  EXPECT_EQ(metadata->version, 4);
+  EXPECT_EQ(metadata->schema, Schema::Mbo);
+  EXPECT_TRUE(metadata->layout.has_value());
+  EXPECT_EQ(mbo_records.size(), 2);
+  EXPECT_EQ(mbo_records, FixtureMbo("test_data.mbo.v4"));
+}
+
+TEST_F(HistoricalTests, TestV4TimeseriesGetRangeUpgradesV3) {
+  MockMboGetRange("test_data.mbo.v3");
+  const auto port = mock_server_.ListenOnThread();
+
+  v4::Historical target = V4Client(port);
+  std::vector<v4::MboMsg> mbo_records;
+  target.TimeseriesGetRange(dataset::kGlbxMdp3, {"2020-12-28", "2020-12-29"}, {"ESH1"},
+                            Schema::Mbo, [&mbo_records](const v4::Record& record) {
+                              mbo_records.emplace_back(record.Get<v4::MboMsg>());
+                              return KeepGoing::Continue;
+                            });
+  EXPECT_EQ(mbo_records, FixtureMbo("test_data.mbo.v3"));
+}
+
+TEST_F(HistoricalTests, TestV4TimeseriesGetRange_Blocking) {
+  MockMboGetRange("test_data.mbo.v4");
+  const auto port = mock_server_.ListenOnThread();
+
+  v4::Historical target = V4Client(port);
+  v4::DbnStore store = target.TimeseriesGetRange(
+      dataset::kGlbxMdp3, {"2020-12-28", "2020-12-29"}, {"ESH1"}, Schema::Mbo);
+  const auto& metadata = store.GetMetadata();
+  EXPECT_EQ(metadata.version, 4);
+  EXPECT_TRUE(metadata.layout.has_value());
+  std::vector<v4::MboMsg> mbo_records;
+  while (const auto* record = store.NextRecord()) {
+    mbo_records.emplace_back(record->Get<v4::MboMsg>());
+  }
+  EXPECT_EQ(mbo_records, FixtureMbo("test_data.mbo.v4"));
+}
+
+TEST_F(HistoricalTests, TestV4TimeseriesGetRangeToFile) {
+  MockMboGetRange("test_data.mbo.v4");
+  const auto port = mock_server_.ListenOnThread();
+
+  v4::Historical target = V4Client(port);
+  const TempFile temp_file{testing::TempDir() + "/TestV4TimeseriesGetRangeToFile"};
+  v4::DbnStore store =
+      target.TimeseriesGetRangeToFile(dataset::kGlbxMdp3, {"2020-12-28", "2020-12-29"},
+                                      {"ESH1"}, Schema::Mbo, temp_file.Path());
+  std::vector<v4::MboMsg> mbo_records;
+  store.Replay([&mbo_records](const v4::Record& record) {
+    mbo_records.emplace_back(record.Get<v4::MboMsg>());
+    return KeepGoing::Continue;
+  });
+  EXPECT_EQ(mbo_records, FixtureMbo("test_data.mbo.v4"));
+  EXPECT_EQ(ReadZstdFile(temp_file.Path().string()),
+            ReadZstdFile(TEST_DATA_DIR "/test_data.mbo.v4.dbn.zst"));
+}
+
 TEST(JsonImplementationTests, TestParsingNumberNotPreciselyRepresentableAsDouble) {
   auto const number_json = nlohmann::json::parse("1609160400000711344");
   EXPECT_TRUE(number_json.is_number());
@@ -963,4 +1069,80 @@ TEST(HistoricalBuilderTests, TestSetKeyFromEnvMissing) {
   ASSERT_EQ(::unsetenv("DATABENTO_API_KEY"), 0) << "Failed to set environment variable";
   ASSERT_THROW(databento::HistoricalBuilder().SetKeyFromEnv().Build(), Exception);
 }
+struct HistoricalPolicyCase {
+  std::optional<VersionUpgradePolicy> policy;
+  std::string fixture;
+  // `std::nullopt` when decoding throws
+  std::optional<std::uint8_t> version;
+};
+
+template <typename Fsm>
+class HistoricalPolicyTests : public testing::TestWithParam<HistoricalPolicyCase> {
+ protected:
+  void ExpectPolicy() {
+    const auto& param = GetParam();
+    mock_server_.MockPostDbn("/v0/timeseries.get_range",
+                             {{"dataset", dataset::kGlbxMdp3},
+                              {"symbols", "ESH1"},
+                              {"schema", "mbo"},
+                              {"start", "2020-12-28"},
+                              {"end", "2020-12-29"},
+                              {"encoding", "dbn"},
+                              {"stype_in", "raw_symbol"},
+                              {"stype_out", "instrument_id"}},
+                             TEST_DATA_DIR "/" + param.fixture + ".dbn.zst");
+    const auto port = mock_server_.ListenOnThread();
+    detail::HistoricalBuilder<Fsm> builder;
+    builder.SetLogReceiver(&logger_).SetKey(kApiKey).SetAddress(
+        "http://localhost", static_cast<std::uint16_t>(port));
+    if (param.policy) {
+      builder.SetUpgradePolicy(*param.policy);
+    }
+    auto target = builder.Build();
+    std::optional<std::uint8_t> version;
+    const auto get_range = [&target, &version] {
+      target.TimeseriesGetRange(
+          dataset::kGlbxMdp3, {"2020-12-28", "2020-12-29"}, {"ESH1"}, Schema::Mbo,
+          SType::RawSymbol, SType::InstrumentId, {},
+          [&version](Metadata&& metadata) { version = metadata.version; },
+          [](const typename Fsm::RecordType&) { return KeepGoing::Continue; });
+    };
+    if (param.version) {
+      get_range();
+      EXPECT_EQ(version, param.version);
+    } else {
+      EXPECT_THROW(get_range(), DbnResponseError);
+    }
+  }
+
+  mock::MockHttpServer mock_server_{kApiKey};
+  mock::MockLogReceiver logger_ =
+      mock::MockLogReceiver::AssertNoLogs(LogLevel::Warning);
+};
+
+class HistoricalV3PolicyTests : public HistoricalPolicyTests<detail::DbnFsm> {};
+class HistoricalV4PolicyTests : public HistoricalPolicyTests<v4::detail::DbnFsm> {};
+
+TEST_P(HistoricalV3PolicyTests, TestUpgradePolicy) { ExpectPolicy(); }
+TEST_P(HistoricalV4PolicyTests, TestUpgradePolicy) { ExpectPolicy(); }
+
+INSTANTIATE_TEST_SUITE_P(
+    BuilderPolicies, HistoricalV3PolicyTests,
+    testing::Values(
+        HistoricalPolicyCase{std::nullopt, "test_data.mbo.v1", 3},
+        HistoricalPolicyCase{VersionUpgradePolicy::AsIs, "test_data.mbo.v1", 1},
+        HistoricalPolicyCase{VersionUpgradePolicy::UpgradeToV2, "test_data.mbo.v1", 2},
+        HistoricalPolicyCase{VersionUpgradePolicy::UpgradeToV4, "test_data.mbo.v3",
+                             std::nullopt}));
+
+INSTANTIATE_TEST_SUITE_P(
+    BuilderPolicies, HistoricalV4PolicyTests,
+    testing::Values(HistoricalPolicyCase{std::nullopt, "test_data.mbo.v1", 4},
+                    HistoricalPolicyCase{std::nullopt, "test_data.mbo.v4", 4},
+                    HistoricalPolicyCase{VersionUpgradePolicy::ExpectV4,
+                                         "test_data.mbo.v4", 4},
+                    HistoricalPolicyCase{VersionUpgradePolicy::ExpectV4,
+                                         "test_data.mbo.v3", std::nullopt},
+                    HistoricalPolicyCase{VersionUpgradePolicy::UpgradeToV3,
+                                         "test_data.mbo.v3", std::nullopt}));
 }  // namespace databento::tests

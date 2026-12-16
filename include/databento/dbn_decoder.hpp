@@ -13,9 +13,8 @@
 
 namespace databento {
 namespace detail {
-// DBN decoder over `Fsm`, which sets the record type. Set upgrade_policy to control
-// how data from earlier DBN versions should be handled. Defaults to upgrading it to
-// the record type's version.
+// DBN decoder. Set upgrade_policy to control how data from earlier DBN versions
+// should be handled. Defaults to upgrading it to the record type's version.
 template <typename Fsm>
 class DbnDecoder {
  public:

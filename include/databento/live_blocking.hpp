@@ -21,7 +21,13 @@
 namespace databento {
 // Forward declaration
 class ILogReceiver;
+
+namespace detail {
+template <typename Fsm>
 class LiveBuilder;
+template <typename Fsm>
+class LiveThreaded;
+}  // namespace detail
 
 // Timeouts for the Live client's connection and authentication phases.
 struct TimeoutConf {
@@ -29,15 +35,17 @@ struct TimeoutConf {
   std::chrono::seconds auth{30};
 };
 
-class LiveThreaded;
-
+namespace detail {
 // A client for interfacing with Databento's real-time and intraday replay
 // market data API. This client provides a blocking API for getting the next
 // record. Unlike Historical, each instance of LiveBlocking is associated with a
 // particular dataset.
+template <typename Fsm>
 class LiveBlocking {
  public:
-  static LiveBuilder Builder();
+  using RecordType = typename Fsm::RecordType;
+
+  static LiveBuilder<Fsm> Builder();
 
   /*
    * Getters
@@ -91,20 +99,20 @@ class LiveBlocking {
   // this method is called again.
   //
   // This method should only be called after `Start`.
-  const Record& NextRecord();
+  const RecordType& NextRecord();
   // Block on getting the next record. The returned pointer is valid until
   // this method is called again. Will return `nullptr` if the `timeout` is
   // reached.
   //
   // This method should only be called after `Start`.
-  const Record* NextRecord(std::chrono::milliseconds timeout);
+  const RecordType* NextRecord(std::chrono::milliseconds timeout);
   // Returns the next record from the internal buffer without performing any
   // I/O. Returns `nullptr` if no complete record is buffered. The returned
   // pointer is valid until the next call to `TryNextRecord`, `NextRecord`,
   // or `FillBuffer`.
   //
   // This method should only be called after `Start`.
-  const Record* TryNextRecord();
+  const RecordType* TryNextRecord();
   // Reads available data from the connection into the internal buffer using
   // the heartbeat timeout. Returns the number of bytes read and the status.
   // A `read_size` of 0 with `Status::Closed` indicates the connection was
@@ -128,8 +136,8 @@ class LiveBlocking {
   void Resubscribe();
 
  private:
-  friend LiveBuilder;
-  friend LiveThreaded;
+  friend LiveBuilder<Fsm>;
+  friend LiveThreaded<Fsm>;
 
   LiveBlocking(ILogReceiver* log_receiver, std::string key, std::string dataset,
                bool send_ts_out, VersionUpgradePolicy upgrade_policy,
@@ -189,9 +197,14 @@ class LiveBlocking {
   // Only used for the text protocol of the authentication handshake. DBN data is
   // buffered by `fsm_`
   detail::Buffer buffer_;
-  detail::DbnFsm fsm_;
+  Fsm fsm_;
   std::uint64_t session_id_;
   std::chrono::steady_clock::time_point last_read_time_{
       std::chrono::steady_clock::now()};
 };
+
+extern template class LiveBlocking<DbnFsm>;
+}  // namespace detail
+
+using LiveBlocking = detail::LiveBlocking<detail::DbnFsm>;
 }  // namespace databento
