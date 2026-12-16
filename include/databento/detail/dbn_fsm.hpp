@@ -31,6 +31,10 @@ class DbnFsm {
     Record,
   };
 
+  using RecordType = Record;
+  static constexpr VersionUpgradePolicy kDefaultUpgradePolicy =
+      VersionUpgradePolicy::UpgradeToV3;
+
   explicit DbnFsm(VersionUpgradePolicy upgrade_policy);
   DbnFsm(VersionUpgradePolicy upgrade_policy, std::size_t buffer_size);
 

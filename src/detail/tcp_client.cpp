@@ -163,7 +163,7 @@ ConnectResult ConnectTo(const ::addrinfo* addr, int timeout_ms) {
   if (err_num != 0) {
     return err_num;
   }
-  return std::move(fd);
+  return fd;
 }
 }  // namespace
 

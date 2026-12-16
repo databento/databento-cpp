@@ -12,11 +12,15 @@
 #include "databento/record.hpp"  // Record
 
 namespace databento {
-// DBN decoder. Set upgrade_policy to control how DBN version 1 data should be
-// handled. Defaults to upgrading DBN versions 1 and 2 to version 3 (the current
-// version).
+namespace detail {
+// DBN decoder over `Fsm`, which sets the record type. Set upgrade_policy to control
+// how data from earlier DBN versions should be handled. Defaults to upgrading it to
+// the record type's version.
+template <typename Fsm>
 class DbnDecoder {
  public:
+  using RecordType = typename Fsm::RecordType;
+
   DbnDecoder(ILogReceiver* log_receiver, InFileStream file_stream);
   DbnDecoder(ILogReceiver* log_receiver, std::unique_ptr<IReadable> input);
   DbnDecoder(ILogReceiver* log_receiver, std::unique_ptr<IReadable> input,
@@ -26,7 +30,13 @@ class DbnDecoder {
   Metadata DecodeMetadata();
   // Lifetime of returned Record is until next call to DecodeRecord. Returns
   // nullptr once the end of the input has been reached.
-  const Record* DecodeRecord();
+  const RecordType* DecodeRecord();
+  // Sets whether `DecodeRecord` skips framing records, such as record group
+  // headers, instead of returning them. On by default. DBN version 4 only.
+  template <typename F = Fsm>
+  void SetSkipFramingRecords(bool skip_framing_records) {
+    fsm_.SetSkipFramingRecords(skip_framing_records);
+  }
 
  private:
   void DetectCompression();
@@ -34,6 +44,11 @@ class DbnDecoder {
 
   ILogReceiver* log_receiver_;
   std::unique_ptr<IReadable> input_;
-  detail::DbnFsm fsm_;
+  Fsm fsm_;
 };
+
+extern template class DbnDecoder<DbnFsm>;
+}  // namespace detail
+
+using DbnDecoder = detail::DbnDecoder<detail::DbnFsm>;
 }  // namespace databento

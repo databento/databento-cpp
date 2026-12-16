@@ -309,7 +309,6 @@ struct StatMsg {
 
   RecordHeader hd;
   UnixNanos ts_recv;
-  UnixNanos ts_ref;
   std::int64_t price;
   std::int64_t quantity;
   std::uint32_t sequence;
@@ -320,7 +319,7 @@ struct StatMsg {
   std::uint8_t stat_flags;
   std::array<std::byte, 3> _reserved{};
 };
-static_assert(sizeof(StatMsg) == 72, "StatMsg size must match Rust");
+static_assert(sizeof(StatMsg) == 64, "StatMsg size must match Rust");
 static_assert(alignof(StatMsg) == 8, "StatMsg must have 8-byte alignment");
 
 // An error message from the Databento Live Subscription Gateway (LSG).
@@ -477,11 +476,11 @@ inline bool operator!=(const ImbalanceMsg& lhs, const ImbalanceMsg& rhs) {
   return !(lhs == rhs);
 }
 inline bool operator==(const StatMsg& lhs, const StatMsg& rhs) {
-  return lhs.hd == rhs.hd && lhs.ts_recv == rhs.ts_recv && lhs.ts_ref == rhs.ts_ref &&
-         lhs.price == rhs.price && lhs.quantity == rhs.quantity &&
-         lhs.sequence == rhs.sequence && lhs.ts_in_delta == rhs.ts_in_delta &&
-         lhs.stat_type == rhs.stat_type && lhs.channel_id == rhs.channel_id &&
-         lhs.update_action == rhs.update_action && lhs.stat_flags == rhs.stat_flags;
+  return lhs.hd == rhs.hd && lhs.ts_recv == rhs.ts_recv && lhs.price == rhs.price &&
+         lhs.quantity == rhs.quantity && lhs.sequence == rhs.sequence &&
+         lhs.ts_in_delta == rhs.ts_in_delta && lhs.stat_type == rhs.stat_type &&
+         lhs.channel_id == rhs.channel_id && lhs.update_action == rhs.update_action &&
+         lhs.stat_flags == rhs.stat_flags;
 }
 inline bool operator!=(const StatMsg& lhs, const StatMsg& rhs) { return !(lhs == rhs); }
 inline bool operator==(const ErrorMsg& lhs, const ErrorMsg& rhs) {

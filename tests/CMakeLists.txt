@@ -23,6 +23,7 @@ set(
   include/mock/mock_tcp_server.hpp
   include/scoped_period_separator_locale.hpp
   include/temp_file.hpp
+  include/zstd_file.hpp
 )
 
 set(
@@ -57,6 +58,10 @@ set(
   src/symbology_tests.cpp
   src/tcp_client_tests.cpp
   src/v1_tests.cpp
+  src/v4_dbn_decoder_tests.cpp
+  src/v4_dbn_encoder_tests.cpp
+  src/v4_dbn_fsm_tests.cpp
+  src/v4_record_tests.cpp
   src/v4_tests.cpp
   src/zstd_stream_tests.cpp
 )

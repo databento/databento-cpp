@@ -21,6 +21,8 @@ static constexpr auto kUndefOrderSize = std::numeric_limits<std::uint32_t>::max(
 static constexpr auto kUndefStatQuantity = std::numeric_limits<std::int64_t>::max();
 // The sentinel value for an unset or null timestamp.
 static constexpr auto kUndefTimestamp = std::numeric_limits<std::uint64_t>::max();
+// The sentinel value for an unset or null date.
+static constexpr auto kUndefDate = std::numeric_limits<std::uint32_t>::max();
 // The current version of the DBN encoding.
 static constexpr auto kDbnVersion = 3;
 // The length of fixed-length symbol strings.

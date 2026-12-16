@@ -10,6 +10,10 @@ namespace databento {
 // Nanoseconds since the UNIX epoch.
 using UnixNanos = std::chrono::time_point<std::chrono::system_clock,
                                           std::chrono::duration<uint64_t, std::nano>>;
+// Days since the UNIX epoch.
+using UnixDays =
+    std::chrono::time_point<std::chrono::system_clock,
+                            std::chrono::duration<std::uint32_t, std::ratio<86400>>>;
 // A representation of the difference between two timestamps.
 using TimeDeltaNanos = std::chrono::duration<int32_t, std::nano>;
 std::string ToString(UnixNanos unix_nanos);

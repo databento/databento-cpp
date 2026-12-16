@@ -7,33 +7,41 @@
 #include "databento/detail/buffer.hpp"
 #include "databento/detail/zstd_stream.hpp"
 #include "databento/exceptions.hpp"
+#include "databento/v4/detail/dbn_fsm.hpp"
 #include "dbn_constants.hpp"
 
-using databento::DbnDecoder;
+namespace databento {
 
-DbnDecoder::DbnDecoder(ILogReceiver* log_receiver, InFileStream file_stream)
+template <typename Fsm>
+detail::DbnDecoder<Fsm>::DbnDecoder(ILogReceiver* log_receiver,
+                                    InFileStream file_stream)
     : DbnDecoder(log_receiver, std::make_unique<InFileStream>(std::move(file_stream))) {
 }
 
-DbnDecoder::DbnDecoder(ILogReceiver* log_receiver, std::unique_ptr<IReadable> input)
-    : DbnDecoder(log_receiver, std::move(input), VersionUpgradePolicy::UpgradeToV3) {}
+template <typename Fsm>
+detail::DbnDecoder<Fsm>::DbnDecoder(ILogReceiver* log_receiver,
+                                    std::unique_ptr<IReadable> input)
+    : DbnDecoder(log_receiver, std::move(input), Fsm::kDefaultUpgradePolicy) {}
 
-DbnDecoder::DbnDecoder(ILogReceiver* log_receiver, std::unique_ptr<IReadable> input,
-                       VersionUpgradePolicy upgrade_policy)
+template <typename Fsm>
+detail::DbnDecoder<Fsm>::DbnDecoder(ILogReceiver* log_receiver,
+                                    std::unique_ptr<IReadable> input,
+                                    VersionUpgradePolicy upgrade_policy)
     : log_receiver_{log_receiver}, input_{std::move(input)}, fsm_{upgrade_policy} {
   DetectCompression();
 }
 
-databento::Metadata DbnDecoder::DecodeMetadata() {
+template <typename Fsm>
+Metadata detail::DbnDecoder<Fsm>::DecodeMetadata() {
   while (true) {
     switch (fsm_.Process()) {
-      case detail::DbnFsm::Status::Metadata: {
+      case Fsm::Status::Metadata: {
         return fsm_.TakeMetadata();
       }
-      case detail::DbnFsm::Status::Record: {
+      case Fsm::Status::Record: {
         throw DbnResponseError{"Found a record before the metadata"};
       }
-      case detail::DbnFsm::Status::ReadMore: {
+      case Fsm::Status::ReadMore: {
         if (FillBuffer() == 0) {
           throw DbnResponseError{"Unexpected end of input before the metadata"};
         }
@@ -42,16 +50,17 @@ databento::Metadata DbnDecoder::DecodeMetadata() {
   }
 }
 
-const databento::Record* DbnDecoder::DecodeRecord() {
+template <typename Fsm>
+auto detail::DbnDecoder<Fsm>::DecodeRecord() -> const RecordType* {
   while (true) {
     switch (fsm_.Process()) {
-      case detail::DbnFsm::Status::Record: {
+      case Fsm::Status::Record: {
         return &fsm_.LastRecord();
       }
-      case detail::DbnFsm::Status::Metadata: {
+      case Fsm::Status::Metadata: {
         break;
       }
-      case detail::DbnFsm::Status::ReadMore: {
+      case Fsm::Status::ReadMore: {
         if (FillBuffer() == 0) {
           if (fsm_.UnreadBytes() > 0) {
             log_receiver_->Receive(LogLevel::Warning,
@@ -65,7 +74,8 @@ const databento::Record* DbnDecoder::DecodeRecord() {
   }
 }
 
-std::size_t DbnDecoder::FillBuffer() {
+template <typename Fsm>
+std::size_t detail::DbnDecoder<Fsm>::FillBuffer() {
   std::size_t length{};
   auto* space = fsm_.Space(&length);
   const auto fill_size = input_->ReadSome(space, length);
@@ -73,7 +83,8 @@ std::size_t DbnDecoder::FillBuffer() {
   return fill_size;
 }
 
-void DbnDecoder::DetectCompression() {
+template <typename Fsm>
+void detail::DbnDecoder<Fsm>::DetectCompression() {
   std::array<std::byte, kMagicSize> magic{};
   input_->ReadExact(magic.data(), magic.size());
   if (std::strncmp(reinterpret_cast<const char*>(magic.data()), kDbnPrefix, 3) == 0) {
@@ -102,3 +113,7 @@ void DbnDecoder::DetectCompression() {
   }
   fsm_.WriteAll(magic.data(), magic.size());
 }
+
+template class detail::DbnDecoder<detail::DbnFsm>;
+template class detail::DbnDecoder<v4::detail::DbnFsm>;
+}  // namespace databento

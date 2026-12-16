@@ -1,17 +1,14 @@
 #include "databento/detail/dbn_fsm.hpp"
 
-#include <date/date.h>
 #include <dbn/dbn.h>
 
 #include <algorithm>  // max
-#include <chrono>
-#include <cstring>  // memmove
+#include <cstring>    // memmove
 #include <optional>
-#include <string>
 #include <utility>  // move
 
-#include "databento/datetime.hpp"    // UnixNanos
 #include "databento/exceptions.hpp"  // DbnResponseError, InvalidArgumentError
+#include "detail/dbn_metadata.hpp"
 
 using databento::detail::DbnFsm;
 
@@ -19,105 +16,6 @@ namespace {
 // The DBN library's decoder, which the header only knows as an opaque type
 DbnDecoder* AsDecoder(databento::detail::CFfiDecoder* decoder) {
   return reinterpret_cast<DbnDecoder*>(decoder);
-}
-
-std::string ToStdString(DbnStrRef str) { return {str.data, str.len}; }
-
-date::year_month_day DecodeIso8601Date(std::uint32_t yyyymmdd_int) {
-  const auto year = yyyymmdd_int / 10000;
-  const auto remaining = yyyymmdd_int % 10000;
-  const auto month = remaining / 100;
-  const auto day = remaining % 100;
-  return {date::year{static_cast<std::int32_t>(year)}, date::month{month},
-          date::day{day}};
-}
-
-template <typename CountFn, typename GetFn>
-std::vector<std::string> DecodeSymbols(const DbnMetadata* ffi, CountFn count,
-                                       GetFn get) {
-  const auto symbol_count = count(ffi);
-  std::vector<std::string> res;
-  res.reserve(symbol_count);
-  for (std::size_t i = 0; i < symbol_count; ++i) {
-    res.emplace_back(ToStdString(get(ffi, i)));
-  }
-  return res;
-}
-
-std::optional<databento::Schema> DecodeSchema(const DbnMetadata* ffi) {
-  std::uint16_t raw_schema{};
-  if (DbnMetadata_schema(ffi, &raw_schema)) {
-    return static_cast<databento::Schema>(raw_schema);
-  }
-  return std::nullopt;
-}
-
-std::optional<databento::SType> DecodeSTypeIn(const DbnMetadata* ffi) {
-  std::uint8_t raw_stype_in{};
-  if (DbnMetadata_stype_in(ffi, &raw_stype_in)) {
-    return static_cast<databento::SType>(raw_stype_in);
-  }
-  return std::nullopt;
-}
-
-std::vector<databento::MappingInterval> DecodeMappingIntervals(const DbnMetadata* ffi,
-                                                               std::size_t index) {
-  const auto intervals_count = DbnMetadata_mapping_intervals_count(ffi, index);
-  std::vector<databento::MappingInterval> res;
-  res.reserve(intervals_count);
-  for (std::size_t i = 0; i < intervals_count; ++i) {
-    DbnMappingIntervalRef interval{};
-    DbnMetadata_mapping_interval(ffi, index, i, &interval);
-    res.emplace_back(databento::MappingInterval{DecodeIso8601Date(interval.start_date),
-                                                DecodeIso8601Date(interval.end_date),
-                                                ToStdString(interval.symbol)});
-  }
-  return res;
-}
-
-std::vector<databento::SymbolMapping> DecodeMappings(const DbnMetadata* ffi) {
-  const auto mappings_count = DbnMetadata_mappings_count(ffi);
-  std::vector<databento::SymbolMapping> res;
-  res.reserve(mappings_count);
-  for (std::size_t i = 0; i < mappings_count; ++i) {
-    res.emplace_back(
-        databento::SymbolMapping{ToStdString(DbnMetadata_mapping_raw_symbol(ffi, i)),
-                                 DecodeMappingIntervals(ffi, i)});
-  }
-  return res;
-}
-
-databento::Metadata DecodeMetadata(const DbnMetadata* ffi) {
-  return databento::Metadata{
-      DbnMetadata_version(ffi),
-      ToStdString(DbnMetadata_dataset(ffi)),
-      DecodeSchema(ffi),
-      databento::UnixNanos{std::chrono::nanoseconds{DbnMetadata_start(ffi)}},
-      databento::UnixNanos{std::chrono::nanoseconds{DbnMetadata_end(ffi)}},
-      DbnMetadata_limit(ffi),
-      DecodeSTypeIn(ffi),
-      static_cast<databento::SType>(DbnMetadata_stype_out(ffi)),
-      DbnMetadata_ts_out(ffi),
-      DbnMetadata_symbol_cstr_len(ffi),
-      DecodeSymbols(ffi, DbnMetadata_symbols_count, DbnMetadata_symbols_get),
-      DecodeSymbols(ffi, DbnMetadata_partial_count, DbnMetadata_partial_get),
-      DecodeSymbols(ffi, DbnMetadata_not_found_count, DbnMetadata_not_found_get),
-      DecodeMappings(ffi),
-  };
-}
-
-const char* ErrorMessage(DbnDecoderError error) {
-  switch (error) {
-    case DbnDecoderError_InvalidUpgradePolicy:
-      return "invalid version upgrade policy";
-    case DbnDecoderError_InvalidInputVersion:
-      return "invalid input DBN version";
-    case DbnDecoderError_IncompatiblePolicyAndVersion:
-      return "incompatible version upgrade policy and input DBN version";
-    case DbnDecoderError_NullOptions:
-    default:
-      return "invalid options";
-  }
 }
 
 databento::detail::CFfiDecoder* Create(databento::VersionUpgradePolicy upgrade_policy,
@@ -131,8 +29,9 @@ databento::detail::CFfiDecoder* Create(databento::VersionUpgradePolicy upgrade_p
   DbnDecoderError error{};
   auto* decoder = DbnDecoder_create(&options, &error);
   if (decoder == nullptr) {
-    throw databento::InvalidArgumentError{"DbnFsm::DbnFsm", "upgrade_policy",
-                                          ErrorMessage(error)};
+    throw databento::InvalidArgumentError{
+        "DbnFsm::DbnFsm", "upgrade_policy",
+        databento::detail::DecoderErrorMessage(error)};
   }
   return reinterpret_cast<databento::detail::CFfiDecoder*>(decoder);
 }
@@ -188,7 +87,7 @@ DbnFsm::Status DbnFsm::Process() {
       case DbnProcessStatus_Metadata: {
         const std::unique_ptr<DbnMetadata, void (*)(DbnMetadata*)> owned{
             DbnDecoder_take_metadata(AsDecoder(decoder_.get())), DbnMetadata_free};
-        metadata_ = DecodeMetadata(owned.get());
+        metadata_ = DecodeBaseMetadata(owned.get());
         return Status::Metadata;
       }
       case DbnProcessStatus_Record: {

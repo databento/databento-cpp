@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <ostream>
 
@@ -11,8 +12,11 @@
 #include "databento/timeseries.hpp"
 
 namespace databento::detail {
+template <typename Fsm>
 class DbnBufferDecoder {
  public:
+  using RecordCallback = std::function<KeepGoing(const typename Fsm::RecordType&)>;
+
   // The instance cannot outlive the lifetime of these references.
   DbnBufferDecoder(VersionUpgradePolicy upgrade_policy,
                    const MetadataCallback& metadata_callback,
@@ -26,13 +30,17 @@ class DbnBufferDecoder {
   KeepGoing Process(const char* data, std::size_t length);
 
   std::size_t UnreadBytes() const { return fsm_.UnreadBytes(); }
-  friend std::ostream& operator<<(std::ostream& stream, const DbnBufferDecoder& buffer);
 
  private:
   const MetadataCallback& metadata_callback_;
   const RecordCallback& record_callback_;
   ZstdDecodeStream zstd_stream_;
   Buffer* zstd_buffer_;
-  DbnFsm fsm_;
+  Fsm fsm_;
 };
+
+template <typename Fsm>
+std::ostream& operator<<(std::ostream& stream, const DbnBufferDecoder<Fsm>& buffer);
+
+extern template class DbnBufferDecoder<DbnFsm>;
 }  // namespace databento::detail

@@ -1,7 +1,6 @@
 #include "databento/symbology.hpp"
 
 #include <cstdint>
-#include <memory>
 #include <numeric>  // accumulate
 #include <sstream>
 #include <string>
@@ -15,18 +14,16 @@ TsSymbolMap SymbologyResolution::CreateSymbolMap() const {
   TsSymbolMap res;
   if (stype_in == SType::InstrumentId) {
     for (const auto& [iid_str, intervals] : mappings) {
-      const auto iid = static_cast<std::uint32_t>(std::stoul(iid_str));
+      const auto iid = std::stoull(iid_str);
       for (const auto& interval : intervals) {
-        res.Insert(iid, interval.start_date, interval.end_date,
-                   std::make_shared<std::string>(interval.symbol));
+        res.Insert(iid, interval.start_date, interval.end_date, interval.symbol);
       }
     }
   } else {
     for (const auto& [orig_symbol, intervals] : mappings) {
-      auto symbol = std::make_shared<std::string>(orig_symbol);
       for (const auto& interval : intervals) {
-        const auto iid = static_cast<std::uint32_t>(std::stoul(interval.symbol));
-        res.Insert(iid, interval.start_date, interval.end_date, symbol);
+        res.Insert(std::stoull(interval.symbol), interval.start_date, interval.end_date,
+                   orig_symbol);
       }
     }
   }

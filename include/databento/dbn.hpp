@@ -10,6 +10,7 @@
 
 #include "databento/datetime.hpp"  // UnixNanos
 #include "databento/enums.hpp"
+#include "databento/v4/stream_layout.hpp"  // StreamLayout
 
 namespace databento {
 // Forward declare
@@ -30,6 +31,19 @@ struct SymbolMapping {
   std::string raw_symbol;
   // The mappings of `raw_symbol` to `stype_out` for different date ranges.
   std::vector<MappingInterval> intervals;
+};
+
+// The symbols an instrument ID maps to from `start_ts` until `end_ts`.
+struct SymbolInterval {
+  // The start of the interval (inclusive).
+  UnixNanos start_ts;
+  // The end of the interval (exclusive), or `kUndefTimestamp` if it's open-ended.
+  UnixNanos end_ts;
+  std::uint64_t instrument_id;
+  // The symbol in `stype_in`.
+  std::string stype_in_symbol;
+  // The symbol in `stype_out`.
+  std::string stype_out_symbol;
 };
 
 // Information about a DBN stream.
@@ -69,6 +83,10 @@ struct Metadata {
   std::vector<std::string> not_found;
   // Symbol mappings containing a native symbol and its mapping intervals.
   std::vector<SymbolMapping> mappings;
+  // The symbol intervals of a DBN version 4 stream, which replace `mappings`.
+  std::vector<SymbolInterval> intervals{};
+  // The layout of each record type in a DBN version 4 stream.
+  std::optional<v4::StreamLayout> layout{};
 
   // Creates a symbology mapping from instrument ID to text symbol for the given
   // date.
@@ -99,6 +117,16 @@ inline bool operator!=(const SymbolMapping& lhs, const SymbolMapping& rhs) {
   return !(lhs == rhs);
 }
 
+inline bool operator==(const SymbolInterval& lhs, const SymbolInterval& rhs) {
+  return lhs.start_ts == rhs.start_ts && lhs.end_ts == rhs.end_ts &&
+         lhs.instrument_id == rhs.instrument_id &&
+         lhs.stype_in_symbol == rhs.stype_in_symbol &&
+         lhs.stype_out_symbol == rhs.stype_out_symbol;
+}
+inline bool operator!=(const SymbolInterval& lhs, const SymbolInterval& rhs) {
+  return !(lhs == rhs);
+}
+
 inline bool operator==(const Metadata& lhs, const Metadata& rhs) {
   return lhs.version == rhs.version && lhs.dataset == rhs.dataset &&
          lhs.schema == rhs.schema && lhs.start == rhs.start && lhs.end == rhs.end &&
@@ -106,7 +134,8 @@ inline bool operator==(const Metadata& lhs, const Metadata& rhs) {
          lhs.stype_out == rhs.stype_out && lhs.ts_out == rhs.ts_out &&
          lhs.symbol_cstr_len == rhs.symbol_cstr_len && lhs.symbols == rhs.symbols &&
          lhs.partial == rhs.partial && lhs.not_found == rhs.not_found &&
-         lhs.mappings == rhs.mappings;
+         lhs.mappings == rhs.mappings && lhs.intervals == rhs.intervals &&
+         lhs.layout == rhs.layout;
 }
 inline bool operator!=(const Metadata& lhs, const Metadata& rhs) {
   return !(lhs == rhs);

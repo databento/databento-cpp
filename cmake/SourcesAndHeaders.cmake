@@ -41,10 +41,24 @@ set(headers
   include/databento/v2.hpp
   include/databento/v3.hpp
   include/databento/v4.hpp
+  include/databento/v4/dbn_decoder.hpp
+  include/databento/v4/dbn_encoder.hpp
+  include/databento/v4/dbn_store.hpp
+  include/databento/v4/detail/dbn_buffer_decoder.hpp
+  include/databento/v4/detail/dbn_fsm.hpp
+  include/databento/v4/detail/field_decode.hpp
+  include/databento/v4/detail/resolved_field.hpp
+  include/databento/v4/field_def.hpp
   include/databento/v4/fields.hpp
+  include/databento/v4/record.hpp
+  include/databento/v4/record_group.hpp
+  include/databento/v4/stream_layout.hpp
+  include/databento/v4/timeseries.hpp
   include/databento/with_ts_out.hpp
+  src/detail/dbn_metadata.hpp
   src/detail/http_stream_reader.hpp
   src/detail/stream_op_helper.hpp
+  src/v4/detail/layout_decoder.hpp
 )
 
 set(sources
@@ -58,6 +72,7 @@ set(sources
   src/detail/buffer.cpp
   src/detail/dbn_buffer_decoder.cpp
   src/detail/dbn_fsm.cpp
+  src/detail/dbn_metadata.cpp
   src/detail/http_client.cpp
   src/detail/http_stream_reader.cpp
   src/detail/json_helpers.cpp
@@ -85,4 +100,9 @@ set(sources
   src/v1.cpp
   src/v2.cpp
   src/v4.cpp
+  src/v4/dbn_encoder.cpp
+  src/v4/detail/dbn_fsm.cpp
+  src/v4/record.cpp
+  src/v4/record_group.cpp
+  src/v4/stream_layout.cpp
 )

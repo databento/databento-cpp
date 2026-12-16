@@ -283,7 +283,6 @@ std::ostream& operator<<(std::ostream& stream, const StatMsg& stat_msg) {
       .Build()
       .AddField("hd", stat_msg.hd)
       .AddField("ts_recv", stat_msg.ts_recv)
-      .AddField("ts_ref", stat_msg.ts_ref)
       .AddField("price", pretty::Px{stat_msg.price})
       .AddField("quantity", stat_msg.quantity)
       .AddField("sequence", stat_msg.sequence)

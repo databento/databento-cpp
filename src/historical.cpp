@@ -1025,7 +1025,8 @@ enum class DecoderState : std::uint8_t {
 void Historical::TimeseriesGetRange(const detail::HttpParams& params,
                                     const MetadataCallback& metadata_callback,
                                     const RecordCallback& record_callback) {
-  detail::DbnBufferDecoder decoder{upgrade_policy_, metadata_callback, record_callback};
+  detail::DbnBufferDecoder<detail::DbnFsm> decoder{upgrade_policy_, metadata_callback,
+                                                   record_callback};
 
   bool early_exit = false;
   this->client_.PostRawStream(
