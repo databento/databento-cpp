@@ -21,6 +21,14 @@ struct Decimal {
   std::int8_t scale;
 };
 
+// The type of a 32-bit bit set field whose labels the stream layout gives. Records
+// store it as `std::uint32_t`.
+struct BitSet32 {};
+
+// The type of a character enum field whose labels the stream layout gives. Records
+// store it as `char`.
+struct EnumChar {};
+
 // A field in the DBN version 4 field registry whose value has type `T`.
 template <typename T>
 struct Field {
@@ -135,6 +143,20 @@ struct FieldTraits<FlagSet> {
   static constexpr std::uint8_t kTypeId = 0x30;
   static constexpr std::uint16_t kArrayWireSize = 0;
   static constexpr std::string_view kLabelName = "FlagSet";
+};
+
+template <>
+struct FieldTraits<BitSet32> {
+  static constexpr std::uint8_t kTypeId = 0x32;
+  static constexpr std::uint16_t kArrayWireSize = 0;
+  static constexpr std::string_view kLabelName{};
+};
+
+template <>
+struct FieldTraits<EnumChar> {
+  static constexpr std::uint8_t kTypeId = 0x20;
+  static constexpr std::uint16_t kArrayWireSize = 0;
+  static constexpr std::string_view kLabelName{};
 };
 
 template <>
@@ -341,7 +363,7 @@ inline constexpr Field<std::uint32_t> kSequence{0x18};
 // Field ID for `order_id`.
 inline constexpr Field<std::uint64_t> kOrderId{0x19};
 // Field ID for `sale_condition`.
-inline constexpr Field<char> kSaleCondition{0x1A};
+inline constexpr Field<EnumChar> kSaleCondition{0x1A};
 // Field ID for `channel_id`.
 inline constexpr Field<std::uint8_t> kChannelId{0x1B};
 // Field ID for `bid_px`.
@@ -481,7 +503,7 @@ inline constexpr Field<Decimal> kLegPrice{0x5C};
 // Field ID for `leg_delta`.
 inline constexpr Field<Decimal> kLegDelta{0x5D};
 // Field ID for `inst_attrib_value`.
-inline constexpr Field<std::int32_t> kInstAttribValue{0x5E};
+inline constexpr Field<BitSet32> kInstAttribValue{0x5E};
 // Field ID for `underlying_id`.
 inline constexpr Field<std::uint32_t> kUnderlyingId{0x5F};
 // Field ID for `market_depth_implied`.
@@ -622,5 +644,7 @@ inline constexpr Field<std::uint32_t> kRawInstrumentIdV1{0x32};
 inline constexpr Field<std::uint16_t> kChannelIdV1{0x1B};
 // Field ID for `quantity_v1`.
 inline constexpr Field<std::int32_t> kQuantityV1{0x3E};
+// Field ID for `inst_attrib_value_v1`.
+inline constexpr Field<std::int32_t> kInstAttribValueV1{0x5E};
 }  // namespace fields
 }  // namespace databento::v4
