@@ -121,8 +121,7 @@ enum RType : std::uint8_t {
 }  // namespace r_type
 using r_type::RType;
 
-// A
-// [side](https://databento.com/docs/standards-and-conventions/common-fields-enums-types)
+// A [side](https://databento.com/docs/conventions/common-fields-enums-types)
 // of the market. The side of the market for resting orders, or the side of the
 // aggressor for trades.
 namespace side {

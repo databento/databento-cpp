@@ -123,9 +123,9 @@ enum class Venue : std::uint16_t {
   Txse = 57,
   // 24X National Exchange, LLC
   _24Eq = 58,
-  // Consolidated Tape Association
+  // Consolidated Tape Association (Unreleased)
   Cta = 59,
-  // Unlisted Trading Privileges
+  // Unlisted Trading Privileges (Unreleased)
   Utp = 60,
   // FINRA Alternative Display Facility
   Xadf = 61,
@@ -143,17 +143,17 @@ enum class Venue : std::uint16_t {
   Cgi = 67,
   // CGIF Definitions
   Cdef = 68,
-  // Tokyo Stock Exchange
+  // Tokyo Stock Exchange (Unreleased)
   Xtks = 69,
-  // Tokyo Commodity Exchange
+  // Tokyo Commodity Exchange (Unreleased)
   Xtkt = 70,
-  // Osaka Exchange
+  // Osaka Exchange (Unreleased)
   Xose = 71,
   // Databento Core Indices
   Dbix = 72,
-  // Hong Kong Exchanges and Clearing
+  // Hong Kong Exchanges and Clearing (Unreleased)
   Xhkg = 73,
-  // Hong Kong Futures Exchange
+  // Hong Kong Futures Exchange (Unreleased)
   Xhkf = 74,
 };
 
@@ -191,9 +191,9 @@ enum class Dataset : std::uint16_t {
   MemxMemoir = 15,
   // MIAX Pearl Depth
   EprlDom = 16,
-  // FINRA/Nasdaq TRF (DEPRECATED)
+  // FINRA/Nasdaq TRF (Deprecated)
   FinnNls = 17,
-  // FINRA/NYSE TRF (DEPRECATED)
+  // FINRA/NYSE TRF (Deprecated)
   FinyTrades = 18,
   // OPRA Binary
   OpraPillar = 19,
@@ -243,7 +243,7 @@ enum class Dataset : std::uint16_t {
   OceaMemoir = 41,
   // Cboe Titanium Cboe Global Indices Feed
   MainCgif = 42,
-  // US Equities Security Information Processor
+  // US Equities Security Information Processor (Unreleased)
   EqusSip = 43,
   // CGIF - Morgan Stanley Capital International
   MsciCgif = 44,
@@ -257,11 +257,11 @@ enum class Dataset : std::uint16_t {
   CccyCgif = 48,
   // CGIF - Cboe Global Indices
   CgiCgif = 49,
-  // Arrowhead FLEX
+  // Arrowhead FLEX (Unreleased)
   XtksFlex = 50,
-  // JPX JGATE3.0-ITCH
+  // JPX JGATE3.0-ITCH (Unreleased)
   XtktItch = 51,
-  // JPX JGATE3.0-ITCH
+  // JPX JGATE3.0-ITCH (Unreleased)
   XoseItch = 52,
   // Databento Core Indices
   DbixCore = 53,
@@ -493,55 +493,55 @@ enum class Publisher : std::uint16_t {
   OpraPillarIexo = 109,
   // Cboe Global Indices Feed
   MainCgifMain = 110,
-  // US Equities SIP - NYSE American
+  // US Equities SIP - NYSE American (Unreleased)
   EqusSipXase = 111,
-  // US Equities SIP - Nasdaq Texas
+  // US Equities SIP - Nasdaq Texas (Unreleased)
   EqusSipXbos = 112,
-  // US Equities SIP - NYSE National
+  // US Equities SIP - NYSE National (Unreleased)
   EqusSipXcis = 113,
-  // US Equities SIP - Texas Stock Exchange
+  // US Equities SIP - Texas Stock Exchange (Unreleased)
   EqusSipTxse = 114,
-  // US Equities SIP - 24X National Exchange
+  // US Equities SIP - 24X National Exchange (Unreleased)
   EqusSip24Eq = 115,
-  // US Equities SIP - MIAX Pearl
+  // US Equities SIP - MIAX Pearl (Unreleased)
   EqusSipEprl = 116,
-  // US Equities SIP - Nasdaq ISE
+  // US Equities SIP - Nasdaq ISE (Unreleased)
   EqusSipXisx = 117,
-  // US Equities SIP - Cboe EDGA
+  // US Equities SIP - Cboe EDGA (Unreleased)
   EqusSipEdga = 118,
-  // US Equities SIP - Cboe EDGX
+  // US Equities SIP - Cboe EDGX (Unreleased)
   EqusSipEdgx = 119,
-  // US Equities SIP - Long-Term Stock Exchange
+  // US Equities SIP - Long-Term Stock Exchange (Unreleased)
   EqusSipLtse = 120,
-  // US Equities SIP - NYSE Texas
+  // US Equities SIP - NYSE Texas (Unreleased)
   EqusSipXchi = 121,
-  // US Equities SIP - NYSE
+  // US Equities SIP - NYSE (Unreleased)
   EqusSipXnys = 122,
-  // US Equities SIP - NYSE Arca
+  // US Equities SIP - NYSE Arca (Unreleased)
   EqusSipArcx = 123,
-  // US Equities SIP - Nasdaq
+  // US Equities SIP - Nasdaq (Unreleased)
   EqusSipXnas = 124,
-  // US Equities SIP - MEMX
+  // US Equities SIP - MEMX (Unreleased)
   EqusSipMemx = 125,
-  // US Equities SIP - IEX
+  // US Equities SIP - IEX (Unreleased)
   EqusSipIexg = 126,
-  // US Equities SIP - Nasdaq PSX
+  // US Equities SIP - Nasdaq PSX (Unreleased)
   EqusSipXpsx = 127,
-  // US Equities SIP - Cboe BYX
+  // US Equities SIP - Cboe BYX (Unreleased)
   EqusSipBaty = 128,
-  // US Equities SIP - Cboe BZX
+  // US Equities SIP - Cboe BZX (Unreleased)
   EqusSipBats = 129,
-  // US Equities SIP - FINRA/Nasdaq TRF Carteret
+  // US Equities SIP - FINRA/Nasdaq TRF Carteret (Unreleased)
   EqusSipFinn = 130,
-  // US Equities SIP - FINRA/NYSE TRF
+  // US Equities SIP - FINRA/NYSE TRF (Unreleased)
   EqusSipFiny = 131,
-  // US Equities SIP - FINRA/Nasdaq TRF Chicago
+  // US Equities SIP - FINRA/Nasdaq TRF Chicago (Unreleased)
   EqusSipFinc = 132,
-  // US Equities SIP - FINRA Alternative Display Facility
+  // US Equities SIP - FINRA Alternative Display Facility (Unreleased)
   EqusSipXadf = 133,
-  // US Equities SIP - CTA
+  // US Equities SIP - CTA (Unreleased)
   EqusSipCta = 134,
-  // US Equities SIP - UTP
+  // US Equities SIP - UTP (Unreleased)
   EqusSipUtp = 135,
   // CGIF - Morgan Stanley Capital International
   MsciCgifMsci = 136,
@@ -557,11 +557,11 @@ enum class Publisher : std::uint16_t {
   CgiCgifCgi = 141,
   // CGIF - Definitions
   MainCgifCdef = 142,
-  // JPX - Tokyo Stock Exchange
+  // JPX - Tokyo Stock Exchange (Unreleased)
   XtksFlexXtks = 143,
-  // JPX - Tokyo Commodity Exchange
+  // JPX - Tokyo Commodity Exchange (Unreleased)
   XtktItchXtkt = 144,
-  // JPX - Osaka Exchange
+  // JPX - Osaka Exchange (Unreleased)
   XoseItchXose = 145,
   // CGIF - Main Feed
   DbixCoreMain = 146,
