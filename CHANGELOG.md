@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.72.0 - Upcoming
+
+### Enhancements
+- Added support for DBN version 4
+  - Added `v4::Historical`, `v4::LiveBlocking`, `v4::LiveThreaded`, `v4::DbnStore`,
+    `v4::DbnDecoder`, and `v4::DbnEncoder`
+  - Added `v4::Record` and `v4::StreamLayout` for accessing record fields through the
+    stream's layout
+  - Added `intervals` and `layout` to `Metadata`
+  - Added `DbnStore::UseSymbolMap()`, which maintains a `TsSymbolMap` while reading
+    records, including each record group's symbology
+  - Added nanosecond-resolution intervals to `TsSymbolMap` for intraday symbology, with
+    `UnixNanos` overloads of `Get()`, `At()`, and `Insert()`
+  - Added `UnixDays` alias and `kUndefDate` constant
+- Upgraded libdbn_c version to 0.79.0
+
+### Breaking changes
+- Changed `TsSymbolMap::Store` to map each instrument ID to its `SymbolIntervals`.
+  `Size()` now returns the number of intervals
+- Replaced `Find()` in `TsSymbolMap` and `PitSymbolMap` with `Get()`, which returns a
+  `std::optional<std::string_view>`
+- Widened instrument IDs in `TsSymbolMap` and `PitSymbolMap` to `std::uint64_t` for DBN
+  version 4
+
 ## 0.71.0 - 2026-12-15
 
 ### Enhancements

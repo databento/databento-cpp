@@ -112,7 +112,17 @@ ZstdCompressStream::ZstdCompressStream(ILogReceiver* log_receiver, IWritable* ou
   ::ZSTD_CCtx_setParameter(z_cstream_.get(), ZSTD_c_checksumFlag, 1);
 }
 
-ZstdCompressStream::~ZstdCompressStream() { Flush(); }
+ZstdCompressStream::~ZstdCompressStream() {
+  try {
+    Flush();
+  } catch (const std::exception& exc) {
+    try {
+      log_receiver_->Receive(LogLevel::Error,
+                             std::string{"Failed to flush Zstd stream: "} + exc.what());
+    } catch (...) {  // NOLINT(bugprone-empty-catch): destructors can't throw
+    }
+  }
+}
 
 void ZstdCompressStream::WriteAll(const std::byte* buffer, std::size_t length) {
   in_buffer_.insert(in_buffer_.end(), buffer, buffer + length);

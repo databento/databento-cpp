@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>  // size_t
-#include <cstdint>  // uint32_t
 
 #include "databento/dbn.hpp"  // Metadata
 #include "databento/iwritable.hpp"
@@ -37,7 +36,6 @@ class DbnEncoder {
   void EncodeRecord(const Record& record);
 
  private:
-  static std::pair<std::uint32_t, std::uint32_t> CalcLength(const Metadata& metadata);
   static void CheckRecordSize(std::size_t struct_size, std::size_t record_size);
 
   IWritable* output_;

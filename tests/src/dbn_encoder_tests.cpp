@@ -64,6 +64,29 @@ TEST(DbnEncoderTests, TestEncodeNewerMetadataErrors) {
                databento::InvalidArgumentError);
 }
 
+TEST(DbnEncoderTests, TestEncodeUnsetSymbolCstrLenUsesVersionLen) {
+  auto logger = mock::MockLogReceiver::AssertNoLogs(LogLevel::Warning);
+  Metadata metadata{};
+  metadata.version = kDbnVersion;
+  metadata.dataset = dataset::kGlbxMdp3;
+  metadata.symbols = {"ES", "NG"};
+  detail::Buffer io{};
+  DbnEncoder::EncodeMetadata(metadata, &io);
+  DbnDecoder decoder{&logger, std::make_unique<detail::Buffer>(std::move(io))};
+  const auto res = decoder.DecodeMetadata();
+  EXPECT_EQ(res.symbol_cstr_len, kSymbolCstrLen);
+  EXPECT_EQ(res.symbols, metadata.symbols);
+}
+
+TEST(DbnEncoderTests, TestEncodeEmptyDatasetErrors) {
+  Metadata metadata{};
+  metadata.version = kDbnVersion;
+  detail::Buffer io{};
+  ASSERT_THROW(DbnEncoder::EncodeMetadata(metadata, &io),
+               databento::InvalidArgumentError);
+  ASSERT_EQ(io.ReadCapacity(), 0);
+}
+
 TEST(DbnEncoderTests, TestEncodeRecordWithTsOutPreservesTsOut) {
   auto logger = mock::MockLogReceiver::AssertNoLogs(LogLevel::Warning);
   const Metadata metadata{kDbnVersion,
@@ -120,8 +143,10 @@ TEST(DbnEncoderTests, TestEncodeRecordRejectsCopyShorterThanHeader) {
   // The copy keeps the header `length` that counts `ts_out`
   const Mbp1Msg copy = with_ts_out.rec;
 
+  Metadata metadata{};
+  metadata.dataset = dataset::kGlbxMdp3;
   detail::Buffer io{};
-  DbnEncoder encoder{Metadata{}, &io};
+  DbnEncoder encoder{metadata, &io};
   const auto metadata_len = io.ReadCapacity();
   EXPECT_THROW(encoder.EncodeRecord(copy), InvalidArgumentError);
   EXPECT_EQ(io.ReadCapacity(), metadata_len);

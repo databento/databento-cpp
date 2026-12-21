@@ -5,6 +5,7 @@
 #include <cstring>
 #include <vector>
 
+#include "databento/constants.hpp"  // dataset
 #include "databento/dbn.hpp"
 #include "databento/dbn_encoder.hpp"
 #include "databento/detail/buffer.hpp"
@@ -129,7 +130,9 @@ TEST_P(DbnFsmTests, TestSecondRefillMidBatchKeepsRecords) {
 
 TEST(DbnFsmPolicyTests, TestV4PoliciesFailOnMetadata) {
   Buffer metadata{};
-  DbnEncoder::EncodeMetadata(Metadata{}, &metadata);
+  Metadata dbn_metadata{};
+  dbn_metadata.dataset = dataset::kGlbxMdp3;
+  DbnEncoder::EncodeMetadata(dbn_metadata, &metadata);
   for (const auto policy :
        {VersionUpgradePolicy::UpgradeToV4, VersionUpgradePolicy::ExpectV4}) {
     DbnFsm fsm{policy};

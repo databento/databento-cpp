@@ -13,18 +13,18 @@
 #   dbn_c_native_link_options    linker flags the static library depends on
 #
 
-set(dbn_version 0.78.0)
+set(dbn_version 0.79.0)
 
 set(dbn_c_sha256_x86_64-unknown-linux-gnu
-  1c6db2839873079e535cbc0ad675c6688d8d8ee39a468cbcb8e2ad089f44654d)
+  aab2f5700866bdf1d370bac0c642e36322388e11769c421d20e5a5ec7e7d3a12)
 set(dbn_c_sha256_aarch64-unknown-linux-gnu
-  0749aac2300bb24ed38b5e54d45e57ef057aa41e3f990219b8bd7b833e9b4381)
+  0290ef0ecf9096f598fa853c0fa09b73a3bb7fa69d1ec8256d95f04a64be18df)
 set(dbn_c_sha256_x86_64-apple-darwin
-  7f859d16b7f3275489e174aef5c86a7d4e357e1935a58567362d7b24946df498)
+  e0079937a3e66a12e07d5a01a7416271d3391bbb56738a46a6bd378bcf406e7c)
 set(dbn_c_sha256_aarch64-apple-darwin
-  18c811ca38d0ab9e2fed5cb9d8bad73903577ba39f43062d08ae420d63b48b8d)
+  49fc1e3594f29e20dfb8ff8a19c95e2c3ab3fd4c3584256b54704f1edcb40f44)
 set(dbn_c_sha256_x86_64-pc-windows-msvc
-  663cb0145c2b9c4c11968ef20ca16ac128c7bb4e1226af27e5725854b40d0abb)
+  3cc21d09bf70a2c8f024b2a4f8866a819765abe0d733b2871b17d178d676d88e)
 
 #
 # Determine which prebuilt archive fits the target platform, if any

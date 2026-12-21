@@ -2,12 +2,12 @@
 
 #include <dbn/dbn.h>
 
-#include <memory>  // unique_ptr
 #include <string>
 #include <vector>
 
 #include "databento/exceptions.hpp"       // InvalidArgumentError
 #include "databento/v4/record_group.hpp"  // IsFramingRType
+#include "detail/dbn_metadata.hpp"  // BaseMetadataRef, EncodeMetadataRef, ToStrRef
 
 using databento::v4::DbnEncoder;
 
@@ -20,17 +20,6 @@ const databento::v4::StreamLayout& RequireLayout(const databento::Metadata& meta
   return *metadata.layout;
 }
 
-DbnStrRef ToStrRef(const std::string& str) { return {str.data(), str.size()}; }
-
-std::vector<DbnStrRef> ToStrRefs(const std::vector<std::string>& strs) {
-  std::vector<DbnStrRef> res;
-  res.reserve(strs.size());
-  for (const auto& str : strs) {
-    res.emplace_back(ToStrRef(str));
-  }
-  return res;
-}
-
 std::vector<DbnSymbolIntervalRef> ToIntervalRefs(
     const std::vector<databento::SymbolInterval>& intervals) {
   std::vector<DbnSymbolIntervalRef> res;
@@ -38,66 +27,25 @@ std::vector<DbnSymbolIntervalRef> ToIntervalRefs(
   for (const auto& interval : intervals) {
     res.push_back({interval.start_ts.time_since_epoch().count(),
                    interval.end_ts.time_since_epoch().count(), interval.instrument_id,
-                   ToStrRef(interval.stype_in_symbol),
-                   ToStrRef(interval.stype_out_symbol)});
+                   databento::detail::ToStrRef(interval.stype_in_symbol),
+                   databento::detail::ToStrRef(interval.stype_out_symbol)});
   }
   return res;
-}
-
-void ThrowEncodeError(const char* method, DbnEncodeError error) {
-  throw databento::InvalidArgumentError{method, "metadata", DbnEncodeError_str(error)};
 }
 }  // namespace
 
 DbnEncoder::DbnEncoder(const Metadata& metadata, IWritable* output)
     : output_{output}, layout_{RequireLayout(metadata)} {
-  const auto symbols = ToStrRefs(metadata.symbols);
-  const auto partial = ToStrRefs(metadata.partial);
-  const auto not_found = ToStrRefs(metadata.not_found);
+  const databento::detail::BaseMetadataRef base{metadata};
   const auto intervals = ToIntervalRefs(metadata.intervals);
   const auto& layout = layout_.Encoded();
-  DbnV4MetadataRef metadata_ref{};
-  metadata_ref.base.version = metadata.version;
-  metadata_ref.base.dataset = ToStrRef(metadata.dataset);
-  metadata_ref.base.schema = metadata.schema.has_value()
-                                 ? static_cast<std::uint16_t>(*metadata.schema)
-                                 : DbnNULL_SCHEMA;
-  metadata_ref.base.start = metadata.start.time_since_epoch().count();
-  metadata_ref.base.end = metadata.end.time_since_epoch().count();
-  metadata_ref.base.limit = metadata.limit;
-  metadata_ref.base.stype_in = metadata.stype_in.has_value()
-                                   ? static_cast<std::uint8_t>(*metadata.stype_in)
-                                   : DbnNULL_STYPE;
-  metadata_ref.base.stype_out = static_cast<std::uint8_t>(metadata.stype_out);
-  metadata_ref.base.ts_out = metadata.ts_out;
-  metadata_ref.base.symbols = symbols.data();
-  metadata_ref.base.symbols_len = symbols.size();
-  metadata_ref.base.partial = partial.data();
-  metadata_ref.base.partial_len = partial.size();
-  metadata_ref.base.not_found = not_found.data();
-  metadata_ref.base.not_found_len = not_found.size();
-  metadata_ref.symbol_cstr_len = static_cast<std::uint16_t>(metadata.symbol_cstr_len);
-  metadata_ref.intervals = intervals.data();
-  metadata_ref.intervals_len = intervals.size();
-  metadata_ref.layout = reinterpret_cast<const std::uint8_t*>(layout.data());
-  metadata_ref.layout_len = layout.size();
-
-  DbnEncodeError error{};
-  const std::unique_ptr<DbnMetadata, void (*)(DbnMetadata*)> ffi{
-      DbnV4Metadata_from_ref(&metadata_ref, &error), DbnMetadata_free};
-  if (ffi == nullptr) {
-    ThrowEncodeError("v4::DbnEncoder::DbnEncoder", error);
-  }
-  const auto size = DbnMetadata_encoded_size(ffi.get(), &error);
-  if (size < 0) {
-    ThrowEncodeError("v4::DbnEncoder::DbnEncoder", error);
-  }
-  std::vector<std::byte> encoded(static_cast<std::size_t>(size));
-  if (DbnMetadata_encode(ffi.get(), reinterpret_cast<std::uint8_t*>(encoded.data()),
-                         encoded.size(), &error) < 0) {
-    ThrowEncodeError("v4::DbnEncoder::DbnEncoder", error);
-  }
-  output_->WriteAll(encoded.data(), encoded.size());
+  const DbnV4MetadataRef ref{base.Get(),
+                             static_cast<std::uint16_t>(metadata.symbol_cstr_len),
+                             intervals.data(),
+                             intervals.size(),
+                             reinterpret_cast<const std::uint8_t*>(layout.data()),
+                             layout.size()};
+  databento::detail::EncodeMetadataRef(ref, "v4::DbnEncoder::DbnEncoder", output_);
 }
 
 void DbnEncoder::EncodeRecord(const Record& record) {
