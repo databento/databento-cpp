@@ -233,6 +233,9 @@ const char* ToString(Venue venue) {
     case Venue::Xhkf: {
       return "XHKF";
     }
+    case Venue::Xlon: {
+      return "XLON";
+    }
     default: {
       return "Unknown";
     }
@@ -468,6 +471,9 @@ Venue FromString(const std::string& str) {
   if (str == "XHKF") {
     return Venue::Xhkf;
   }
+  if (str == "XLON") {
+    return Venue::Xlon;
+  }
   throw InvalidArgumentError{"FromString<Venue>", "str",
                              "unknown value '" + str + '\''};
 }
@@ -638,6 +644,9 @@ const char* ToString(Dataset dataset) {
     }
     case Dataset::XhkfOmdd: {
       return "XHKF.OMDD";
+    }
+    case Dataset::XlonGtp: {
+      return "XLON.GTP";
     }
     default: {
       return "Unknown";
@@ -816,6 +825,9 @@ Dataset FromString(const std::string& str) {
   }
   if (str == "XHKF.OMDD") {
     return Dataset::XhkfOmdd;
+  }
+  if (str == "XLON.GTP") {
+    return Dataset::XlonGtp;
   }
   throw InvalidArgumentError{"FromString<Dataset>", "str",
                              "unknown value '" + str + '\''};
@@ -1293,6 +1305,9 @@ Venue PublisherVenue(Publisher publisher) {
     }
     case Publisher::XhkfOmddXoff: {
       return Venue::Xoff;
+    }
+    case Publisher::XlonGtpXlon: {
+      return Venue::Xlon;
     }
     default: {
       throw InvalidArgumentError{
@@ -1775,6 +1790,9 @@ Dataset PublisherDataset(Publisher publisher) {
     case Publisher::XhkfOmddXoff: {
       return Dataset::XhkfOmdd;
     }
+    case Publisher::XlonGtpXlon: {
+      return Dataset::XlonGtp;
+    }
     default: {
       throw InvalidArgumentError{
           "PublisherDataset", "publisher",
@@ -2256,6 +2274,9 @@ const char* ToString(Publisher publisher) {
     }
     case Publisher::XhkfOmddXoff: {
       return "XHKF.OMDD.XOFF";
+    }
+    case Publisher::XlonGtpXlon: {
+      return "XLON.GTP.XLON";
     }
     default: {
       return "Unknown";
@@ -2740,6 +2761,9 @@ Publisher FromString(const std::string& str) {
   }
   if (str == "XHKF.OMDD.XOFF") {
     return Publisher::XhkfOmddXoff;
+  }
+  if (str == "XLON.GTP.XLON") {
+    return Publisher::XlonGtpXlon;
   }
   throw InvalidArgumentError{"FromString<Publisher>", "str",
                              "unknown value '" + str + '\''};
