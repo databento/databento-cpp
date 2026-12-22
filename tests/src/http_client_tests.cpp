@@ -2,9 +2,13 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <cstddef>
 #include <optional>
+#include <vector>
 
 #include "databento/detail/http_client.hpp"
+#include "databento/exceptions.hpp"
+#include "databento/ireadable.hpp"
 #include "databento/log.hpp"
 #include "mock/mock_http_server.hpp"
 #include "mock/mock_log_receiver.hpp"
@@ -46,5 +50,33 @@ TEST_F(HttpClientTests, TestHttpClientCallbackInvoked) {
                     static_cast<std::uint16_t>(port),
                     HttpClientCallback{[&called](httplib::Client&) { called = true; }}};
   EXPECT_TRUE(called);
+}
+
+std::size_t ReadAll(IReadable& stream) {
+  std::vector<std::byte> buffer(std::size_t{1} << 20);
+  std::size_t total{};
+  while (const auto read_size = stream.ReadSome(buffer.data(), buffer.size())) {
+    total += read_size;
+  }
+  return total;
+}
+
+TEST_F(HttpClientTests, TestOpenPostStreamReadsPastPayloadLimit) {
+  constexpr std::size_t kSize = CPPHTTPLIB_PAYLOAD_MAX_LENGTH + (std::size_t{1} << 20);
+  mock_server_.MockPostBytes("/large", kSize, kSize);
+  const auto port = mock_server_.ListenOnThread();
+  HttpClient target{ILogReceiver::Default(), kApiKey, "localhost",
+                    static_cast<std::uint16_t>(port), std::nullopt};
+  const auto stream = target.OpenPostStream("/large", {});
+  EXPECT_EQ(ReadAll(*stream), kSize);
+}
+
+TEST_F(HttpClientTests, TestOpenPostStreamThrowsOnTruncatedBody) {
+  mock_server_.MockPostBytes("/truncated", std::size_t{8} << 20, std::size_t{3} << 20);
+  const auto port = mock_server_.ListenOnThread();
+  HttpClient target{ILogReceiver::Default(), kApiKey, "localhost",
+                    static_cast<std::uint16_t>(port), std::nullopt};
+  const auto stream = target.OpenPostStream("/truncated", {});
+  EXPECT_THROW(ReadAll(*stream), HttpRequestError);
 }
 }  // namespace databento::detail::tests

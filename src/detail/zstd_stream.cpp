@@ -51,47 +51,55 @@ std::size_t ZstdDecodeStream::ReadSome(std::byte* buffer, std::size_t max_length
 databento::IReadable::Result ZstdDecodeStream::ReadSome(
     std::byte* buffer, std::size_t max_length, std::chrono::milliseconds timeout) {
   ZSTD_outBuffer z_out_buffer{buffer, max_length, 0};
+  // A previous call that filled its output can leave decoded data in the decoder.
+  // Drain it before waiting on new input.
+  if (is_output_pending_ || z_in_buffer_.pos < z_in_buffer_.size) {
+    Decompress(z_out_buffer);
+  }
   databento::IReadable::Result read_result{0, Status::Ok};
-
-  do {
-    const auto unread_input = z_in_buffer_.size - z_in_buffer_.pos;
-    if (unread_input > 0) {
-      std::copy(in_buffer_.cbegin() + static_cast<std::ptrdiff_t>(z_in_buffer_.pos),
-                in_buffer_.cend(), in_buffer_.begin());
-    }
-    if (read_suggestion_ == 0) {
-      // next frame
-      read_suggestion_ = ::ZSTD_initDStream(z_dstream_.get());
-    }
-    const auto new_size = unread_input + read_suggestion_;
-    if (new_size != in_buffer_.size()) {
-      in_buffer_.resize(new_size);
-      z_in_buffer_.src = in_buffer_.data();
-    }
-
-    // Only apply timeout to inner reader for simplicity
-    read_result =
-        input_->ReadSome(&in_buffer_[unread_input], read_suggestion_, timeout);
-    z_in_buffer_.size = unread_input + read_result.read_size;
-    z_in_buffer_.pos = 0;
-
-    // No data to decompress: timeout or closed. Calling `ZSTD_decompressStream` with an
-    // empty input and no buffered data will trigger an error
-    if (z_in_buffer_.size == 0) {
+  while (z_out_buffer.pos == 0) {
+    read_result = ReadInput(timeout);
+    if (read_result.read_size == 0) {
       break;
     }
-
-    read_suggestion_ =
-        ::ZSTD_decompressStream(z_dstream_.get(), &z_out_buffer, &z_in_buffer_);
-    if (::ZSTD_isError(read_suggestion_)) {
-      throw DbnResponseError{std::string{"Zstd error decompressing: "} +
-                             ::ZSTD_getErrorName(read_suggestion_)};
-    }
-  } while (z_out_buffer.pos == 0 && read_result.read_size > 0);
-
+    Decompress(z_out_buffer);
+  }
   const auto read_size = z_out_buffer.pos;
   // Only return inner read status if there's no data
   return {read_size, read_size > 0 ? Status::Ok : read_result.status};
+}
+
+databento::IReadable::Result ZstdDecodeStream::ReadInput(
+    std::chrono::milliseconds timeout) {
+  const auto unread_input = z_in_buffer_.size - z_in_buffer_.pos;
+  if (unread_input > 0) {
+    std::copy(in_buffer_.cbegin() + static_cast<std::ptrdiff_t>(z_in_buffer_.pos),
+              in_buffer_.cbegin() + static_cast<std::ptrdiff_t>(z_in_buffer_.size),
+              in_buffer_.begin());
+  }
+  if (read_suggestion_ == 0) {
+    read_suggestion_ = ::ZSTD_initDStream(z_dstream_.get());
+  }
+  const auto new_size = unread_input + read_suggestion_;
+  if (new_size != in_buffer_.size()) {
+    in_buffer_.resize(new_size);
+    z_in_buffer_.src = in_buffer_.data();
+  }
+  const auto read_result =
+      input_->ReadSome(&in_buffer_[unread_input], read_suggestion_, timeout);
+  z_in_buffer_.size = unread_input + read_result.read_size;
+  z_in_buffer_.pos = 0;
+  return read_result;
+}
+
+void ZstdDecodeStream::Decompress(ZSTD_outBuffer& z_out_buffer) {
+  read_suggestion_ =
+      ::ZSTD_decompressStream(z_dstream_.get(), &z_out_buffer, &z_in_buffer_);
+  if (::ZSTD_isError(read_suggestion_)) {
+    throw DbnResponseError{std::string{"Zstd error decompressing: "} +
+                           ::ZSTD_getErrorName(read_suggestion_)};
+  }
+  is_output_pending_ = z_out_buffer.pos == z_out_buffer.size;
 }
 
 using databento::detail::ZstdCompressStream;

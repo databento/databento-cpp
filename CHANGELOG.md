@@ -24,6 +24,17 @@
 - Widened instrument IDs in `TsSymbolMap` and `PitSymbolMap` to `std::uint64_t` for DBN
   version 4
 
+### Bug fixes
+- Fixed `Historical::TimeseriesGetRange()` silently truncating responses over 100 MB
+  and responses whose connection dropped mid-body. A failed read now throws
+  `HttpRequestError`
+- Fixed `LiveThreaded` calling `std::terminate` when the exception callback throws. The
+  client now logs the exception and stops as if the callback returned `Stop`
+- Fixed `LiveThreaded::BlockForStop()` never returning when starting the session fails
+- Fixed a busy loop when the gateway closes the connection during authentication
+- Fixed Zstd-compressed live sessions holding decoded records until the gateway sent
+  more data
+
 ## 0.71.0 - 2026-12-15
 
 ### Enhancements

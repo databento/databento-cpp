@@ -1,6 +1,7 @@
 #include "databento/detail/http_client.hpp"
 
-#include <chrono>   // seconds
+#include <chrono>  // seconds
+#include <limits>
 #include <memory>   // make_unique
 #include <sstream>  // ostringstream
 
@@ -126,6 +127,8 @@ HttpClient::HttpClient(databento::ILogReceiver* log_receiver, const std::string&
   client_->set_basic_auth(key, "");
   client_->set_read_timeout(kTimeout);
   client_->set_write_timeout(kTimeout);
+  // `open_stream` would otherwise cut streamed bodies at 100 MB
+  client_->set_payload_max_length((std::numeric_limits<std::size_t>::max)());
   if (callback) {
     (*callback)(*client_);
   }
@@ -143,6 +146,8 @@ HttpClient::HttpClient(databento::ILogReceiver* log_receiver, const std::string&
   client_->set_basic_auth(key, "");
   client_->set_read_timeout(kTimeout);
   client_->set_write_timeout(kTimeout);
+  // `open_stream` would otherwise cut streamed bodies at 100 MB
+  client_->set_payload_max_length((std::numeric_limits<std::size_t>::max)());
   if (callback) {
     (*callback)(*client_);
   }
@@ -234,5 +239,5 @@ std::unique_ptr<databento::IReadable> HttpClient::OpenPostStream(
     }
     throw HttpResponseError{path, handle.response->status, err_body};
   }
-  return std::make_unique<HttpStreamReader>(std::move(handle));
+  return std::make_unique<HttpStreamReader>(path, std::move(handle));
 }

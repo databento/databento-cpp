@@ -1277,6 +1277,24 @@ TEST_F(LiveBlockingTests, TestAuthTimeout) {
   EXPECT_THAT(connect, matcher);
 }
 
+TEST_F(LiveBlockingTests, TestGatewayClosesAfterGreeting) {
+  const mock::MockLsgServer mock_server{dataset::kXnasItch, false,
+                                        [](mock::MockLsgServer& self) {
+                                          self.Accept();
+                                          self.Send("lsg-test\n");
+                                          self.Close();
+                                        }};
+  try {
+    builder_.SetDataset(dataset::kXnasItch)
+        .SetAddress(kLocalhost, mock_server.Port())
+        .BuildBlocking();
+    FAIL() << "Expected the closed socket to throw";
+  } catch (const LiveApiError& exc) {
+    EXPECT_THAT(exc.what(),
+                testing::HasSubstr("Gateway closed socket during authentication"));
+  }
+}
+
 TEST_F(LiveBlockingTests, TestAuthRejected) {
   constexpr auto kGatewayError = "heartbeat_interval_s must be between 5 and 1800";
   const mock::MockLsgServer mock_server{

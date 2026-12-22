@@ -387,10 +387,10 @@ std::string LiveBlocking<Fsm>::DecodeChallenge(std::chrono::milliseconds timeout
     if (loop_result.status == Status::Timeout) {
       throw TcpError{0, "Authentication timed out waiting for challenge"};
     }
-    buffer_.Fill(loop_result.read_size);
-    if (buffer_.ReadCapacity() == 0) {
+    if (loop_result.read_size == 0) {
       throw LiveApiError{"Gateway closed socket during authentication"};
     }
+    buffer_.Fill(loop_result.read_size);
     response = {reinterpret_cast<const char*>(buffer_.ReadBegin()),
                 buffer_.ReadCapacity()};
     next_nl_pos = response.find('\n', find_start);

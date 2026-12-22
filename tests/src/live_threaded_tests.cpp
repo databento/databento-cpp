@@ -396,6 +396,58 @@ TEST_F(LiveThreadedTests, TestExceptionCallbackReconnectAndResubscribe) {
   EXPECT_EQ(logger_.CallCount(), 1);
 }
 
+TEST_F(LiveThreadedTests, TestBlockForStopReturnsWhenStartFails) {
+  const mock::MockLsgServer mock_server{dataset::kXnasItch, kTsOut,
+                                        [](mock::MockLsgServer& self) {
+                                          self.Accept();
+                                          self.Authenticate();
+                                          EXPECT_EQ(self.Receive(), "start_session\n");
+                                          self.Close();
+                                        }};
+  logger_ = mock::MockLogReceiver{
+      LogLevel::Warning, [](auto, LogLevel level, const std::string& msg) {
+        EXPECT_EQ(level, LogLevel::Error);
+        EXPECT_THAT(msg, testing::HasSubstr("Caught exception starting session"));
+      }};
+  LiveThreaded target = builder_.SetDataset(dataset::kXnasItch)
+                            .SetSendTsOut(kTsOut)
+                            .SetAddress(kLocalhost, mock_server.Port())
+                            .BuildThreaded();
+  target.Start([](const Record&) { return KeepGoing::Continue; });
+  EXPECT_EQ(target.BlockForStop(std::chrono::seconds{5}), KeepGoing::Stop);
+  EXPECT_EQ(logger_.CallCount(), 1);
+}
+
+TEST_F(LiveThreadedTests, TestThrowingExceptionCallbackStops) {
+  const mock::MockLsgServer mock_server{dataset::kXnasItch, kTsOut,
+                                        [](mock::MockLsgServer& self) {
+                                          self.Accept();
+                                          self.Authenticate();
+                                          self.Start();
+                                          self.Close();
+                                        }};
+  logger_ = mock::MockLogReceiver{
+      LogLevel::Warning, [](auto count, LogLevel level, const std::string& msg) {
+        EXPECT_EQ(level, LogLevel::Error);
+        if (count == 0) {
+          EXPECT_THAT(msg, testing::HasSubstr("reconnect failed"));
+        }
+      }};
+  LiveThreaded target = builder_.SetDataset(dataset::kXnasItch)
+                            .SetSendTsOut(kTsOut)
+                            .SetAddress(kLocalhost, mock_server.Port())
+                            .BuildThreaded();
+  std::atomic<std::int32_t> exception_calls{};
+  target.Start(
+      {}, [](const Record&) { return KeepGoing::Continue; },
+      [&exception_calls](const std::exception&) -> LiveThreaded::ExceptionAction {
+        ++exception_calls;
+        throw std::runtime_error{"reconnect failed"};
+      });
+  EXPECT_EQ(target.BlockForStop(std::chrono::seconds{5}), KeepGoing::Stop);
+  EXPECT_EQ(exception_calls, 1);
+}
+
 TEST_F(LiveThreadedTests, TestDeadlockPrevention) {
   const auto kSchema = Schema::Trades;
   const auto kSType = SType::Parent;

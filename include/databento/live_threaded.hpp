@@ -41,6 +41,11 @@ class LiveThreaded {
     // Close the connection and stop the callback thread.
     Stop,
   };
+  // Called from the processing thread when starting a session or reading a record
+  // throws. A callback that reconnects should catch exceptions from `Reconnect` and
+  // `Resubscribe`, e.g. while the gateway is unreachable, and retry with a backoff.
+  // If the callback throws, the client logs the exception and stops as if the
+  // callback returned `Stop`.
   using ExceptionCallback = std::function<ExceptionAction(const std::exception&)>;
 
   static LiveBuilder<Fsm> Builder();

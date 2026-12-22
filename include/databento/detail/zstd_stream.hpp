@@ -30,11 +30,15 @@ class ZstdDecodeStream : public IReadable {
   IReadable* Input() const { return input_.get(); }
 
  private:
+  IReadable::Result ReadInput(std::chrono::milliseconds timeout);
+  void Decompress(ZSTD_outBuffer& z_out_buffer);
+
   std::unique_ptr<IReadable> input_;
   std::unique_ptr<ZSTD_DStream, std::size_t (*)(ZSTD_DStream*)> z_dstream_;
   std::size_t read_suggestion_;
   std::vector<std::byte> in_buffer_;
   ZSTD_inBuffer z_in_buffer_;
+  bool is_output_pending_{};
 };
 
 class ZstdCompressStream : public IWritable {

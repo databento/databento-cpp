@@ -2,6 +2,7 @@
 
 #include <chrono>   // milliseconds
 #include <cstddef>  // byte, size_t
+#include <string>
 
 #include "databento/ireadable.hpp"
 #include "detail/httplib.hpp"  // ClientImpl::StreamHandle
@@ -11,7 +12,7 @@ namespace databento::detail {
 // HTTP response bodies to be read incrementally by DbnDecoder.
 class HttpStreamReader : public IReadable {
  public:
-  explicit HttpStreamReader(httplib::ClientImpl::StreamHandle handle);
+  HttpStreamReader(std::string path, httplib::ClientImpl::StreamHandle handle);
 
   void ReadExact(std::byte* buffer, std::size_t length) override;
   std::size_t ReadSome(std::byte* buffer, std::size_t max_length) override;
@@ -20,6 +21,7 @@ class HttpStreamReader : public IReadable {
                   std::chrono::milliseconds timeout) override;
 
  private:
+  std::string path_;
   httplib::ClientImpl::StreamHandle handle_;
 };
 }  // namespace databento::detail

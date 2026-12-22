@@ -48,6 +48,9 @@ class MockHttpServer {
                    const std::map<std::string, std::string>& params, Record record,
                    std::size_t count, std::size_t extra_bytes, std::size_t chunk_size);
 
+  void MockPostBytes(const std::string& path, std::size_t content_length,
+                     std::size_t sent_length);
+
   void MockGetDbnFile(const std::string& path,
 
                       const std::string& dbn_path);

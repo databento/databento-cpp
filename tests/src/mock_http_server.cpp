@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>  // EXPECT_*
 #include <httplib.h>
 
+#include <algorithm>  // min
 #include <cstddef>
 #include <filesystem>
 #include <vector>
@@ -124,6 +125,24 @@ void MockHttpServer::MockPostDbn(const std::string& path,
     }
   }
   server_.Post(path, MakeDbnStreamHandler(params, std::move(buffer), chunk_size));
+}
+
+void MockHttpServer::MockPostBytes(const std::string& path, std::size_t content_length,
+                                   std::size_t sent_length) {
+  server_.Post(path, [content_length, sent_length](const httplib::Request&,
+                                                   httplib::Response& resp) {
+    resp.set_content_provider(
+        content_length, "application/octet-stream",
+        [sent_length](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
+          if (offset >= sent_length) {
+            return false;
+          }
+          static const std::vector<char> kZeros(std::size_t{1} << 20);
+          const auto size = std::min({length, kZeros.size(), sent_length - offset});
+          sink.write(kZeros.data(), size);
+          return true;
+        });
+  });
 }
 
 void MockHttpServer::MockGetDbnFile(const std::string& path,

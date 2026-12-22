@@ -311,7 +311,6 @@ void LiveThreaded<Fsm>::ProcessingThread(Impl* impl,
             ExceptionAction::Restart) {
           break;  // break out of NextRecord loop, to restart Start loop
         } else {
-          impl->NotifyOfStop();
           return;
         }
       }
@@ -323,18 +322,33 @@ template <typename Fsm>
 typename LiveThreaded<Fsm>::ExceptionAction LiveThreaded<Fsm>::ExceptionHandler(
     Impl* impl, const ExceptionCallback& exception_callback, const std::exception& exc,
     std::string_view pretty_function_name, std::string_view message) {
-  if (exception_callback && exception_callback(exc) == ExceptionAction::Restart) {
-    std::ostringstream log_ss;
-    log_ss << pretty_function_name << ' ' << message << exc.what()
-           << ". Attempting to restart session.";
-    impl->log_receiver->Receive(LogLevel::Warning, log_ss.str());
-    return ExceptionAction::Restart;
+  if (exception_callback) {
+    // An exception escaping the processing thread would call `std::terminate`
+    try {
+      if (exception_callback(exc) == ExceptionAction::Restart) {
+        std::ostringstream log_ss;
+        log_ss << pretty_function_name << ' ' << message << exc.what()
+               << ". Attempting to restart session.";
+        impl->log_receiver->Receive(LogLevel::Warning, log_ss.str());
+        return ExceptionAction::Restart;
+      }
+    } catch (const std::exception& cb_exc) {
+      std::ostringstream log_ss;
+      log_ss << pretty_function_name << " Exception callback threw: " << cb_exc.what();
+      impl->log_receiver->Receive(LogLevel::Error, log_ss.str());
+    } catch (...) {
+      std::ostringstream log_ss;
+      log_ss << pretty_function_name
+             << " Exception callback threw an unknown exception";
+      impl->log_receiver->Receive(LogLevel::Error, log_ss.str());
+    }
   }
   impl->blocking.Stop();
   std::ostringstream log_ss;
   log_ss << pretty_function_name << ' ' << message << exc.what()
          << ". Stopping thread.";
   impl->log_receiver->Receive(LogLevel::Error, log_ss.str());
+  impl->NotifyOfStop();
   return ExceptionAction::Stop;
 }
 

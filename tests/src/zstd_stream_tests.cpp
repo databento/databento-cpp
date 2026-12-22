@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 #include <zstd.h>
 
+#include <algorithm>  // copy_n, min
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>  // memcmp
 #include <memory>
+#include <numeric>  // iota
 #include <string>
 #include <vector>
 
@@ -97,6 +101,58 @@ TEST(ZstdStreamTests, TestDecodeTimeout) {
 
   EXPECT_EQ(result.read_size, 0);
   EXPECT_EQ(result.status, IReadable::Status::Timeout);
+}
+
+class QuietReader : public IReadable {
+ public:
+  explicit QuietReader(std::vector<std::byte> data) : data_{std::move(data)} {}
+
+  void ReadExact(std::byte*, std::size_t) override {
+    throw std::runtime_error{"QuietReader does not support ReadExact"};
+  }
+  std::size_t ReadSome(std::byte* buffer, std::size_t max_size) override {
+    const auto size = std::min(max_size, data_.size() - pos_);
+    std::copy_n(data_.begin() + static_cast<std::ptrdiff_t>(pos_), size, buffer);
+    pos_ += size;
+    return size;
+  }
+  Result ReadSome(std::byte* buffer, std::size_t max_size,
+                  std::chrono::milliseconds) override {
+    const auto size = ReadSome(buffer, max_size);
+    return {size, size > 0 ? Status::Ok : Status::Timeout};
+  }
+
+ private:
+  std::vector<std::byte> data_;
+  std::size_t pos_{};
+};
+
+TEST(ZstdStreamTests, TestReadSomeReturnsDecodedDataWithoutNewInput) {
+  std::vector<std::int64_t> burst(1 << 17);
+  std::iota(burst.begin(), burst.end(), 0);
+  const auto burst_size = burst.size() * sizeof(std::int64_t);
+  std::vector<std::byte> compressed(::ZSTD_compressBound(burst_size));
+  const std::unique_ptr<ZSTD_CCtx, std::size_t (*)(ZSTD_CCtx*)> cctx{
+      ::ZSTD_createCCtx(), ::ZSTD_freeCCtx};
+  ZSTD_inBuffer z_in{burst.data(), burst_size, 0};
+  ZSTD_outBuffer z_out{compressed.data(), compressed.size(), 0};
+  ASSERT_EQ(::ZSTD_compressStream2(cctx.get(), &z_out, &z_in, ::ZSTD_e_flush), 0);
+  compressed.resize(z_out.pos);
+
+  ZstdDecodeStream target{std::make_unique<QuietReader>(std::move(compressed))};
+  std::vector<std::byte> res(burst_size);
+  std::size_t total{};
+  while (total < res.size()) {
+    const auto result =
+        target.ReadSome(&res[total], std::min<std::size_t>(1024, res.size() - total),
+                        std::chrono::milliseconds{1});
+    if (result.read_size == 0) {
+      break;
+    }
+    total += result.read_size;
+  }
+  ASSERT_EQ(total, burst_size);
+  EXPECT_EQ(std::memcmp(res.data(), burst.data(), burst_size), 0);
 }
 
 TEST(ZstdStreamTests, TestReadExactTruncatedFrame) {
