@@ -31,8 +31,6 @@
 #include "databento/v4/historical.hpp"
 #include "detail/httplib.hpp"
 
-using databento::detail::Historical;
-
 namespace {
 std::string BuildBatchPath(const char* slug) {
   return std::string{"/v"} + databento::kApiVersionStr + "/batch" + slug;
@@ -212,8 +210,9 @@ void VerifyHash(databento::ILogReceiver* log_receiver,
 }
 }  // namespace
 
+namespace databento::detail {
 template <typename Fsm>
-databento::detail::HistoricalBuilder<Fsm> Historical<Fsm>::Builder() {
+HistoricalBuilder<Fsm> Historical<Fsm>::Builder() {
   return HistoricalBuilder<Fsm>{};
 }
 
@@ -1223,8 +1222,6 @@ databento::detail::DbnStore<Fsm> Historical<Fsm>::TimeseriesGetRangeToFile(
   return detail::DbnStore<Fsm>{log_receiver_, file_path, upgrade_policy_};
 }
 
-using databento::detail::HistoricalBuilder;
-
 template <typename Fsm>
 HistoricalBuilder<Fsm>& HistoricalBuilder<Fsm>::SetKeyFromEnv() {
   char const* env_key = std::getenv("DATABENTO_API_KEY");
@@ -1301,9 +1298,8 @@ Historical<Fsm> HistoricalBuilder<Fsm>::Build() {
                          http_client_callback_};
 }
 
-namespace databento {
-template class detail::Historical<detail::DbnFsm>;
-template class detail::Historical<v4::detail::DbnFsm>;
-template class detail::HistoricalBuilder<detail::DbnFsm>;
-template class detail::HistoricalBuilder<v4::detail::DbnFsm>;
-}  // namespace databento
+template class Historical<DbnFsm>;
+template class Historical<v4::detail::DbnFsm>;
+template class HistoricalBuilder<DbnFsm>;
+template class HistoricalBuilder<v4::detail::DbnFsm>;
+}  // namespace databento::detail

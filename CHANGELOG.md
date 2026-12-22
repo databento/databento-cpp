@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.72.0 - Upcoming
+## 0.72.0 - 2026-12-22
 
 ### Enhancements
 - Added support for DBN version 4
@@ -28,17 +28,17 @@
 - Fixed `Historical::TimeseriesGetRange()` silently truncating responses over 100 MB
   and responses whose connection dropped mid-body. A failed read now throws
   `HttpRequestError`
+- Fixed `Historical::BatchDownload()` skipping checksum verification of a previously
+  downloaded file with the expected size
+- Fixed resuming a partially downloaded batch file when the response to the range
+  request is not `206 Partial Content`. The file is now restarted from the first
+  byte instead of the full response being appended to the partial file
 - Fixed `LiveThreaded` calling `std::terminate` when the exception callback throws. The
   client now logs the exception and stops as if the callback returned `Stop`
 - Fixed `LiveThreaded::BlockForStop()` never returning when starting the session fails
 - Fixed a busy loop when the gateway closes the connection during authentication
 - Fixed Zstd-compressed live sessions holding decoded records until the gateway sent
   more data
-- Fixed `Historical::BatchDownload()` skipping checksum verification of a previously
-  downloaded file with the expected size
-- Fixed resuming a partially downloaded batch file when the response to the range
-  request is not `206 Partial Content`. The file is now restarted from the first
-  byte instead of the full response being appended to the partial file
 
 ## 0.71.0 - 2026-12-15
 
