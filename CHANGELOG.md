@@ -34,6 +34,11 @@
 - Fixed a busy loop when the gateway closes the connection during authentication
 - Fixed Zstd-compressed live sessions holding decoded records until the gateway sent
   more data
+- Fixed `Historical::BatchDownload()` skipping checksum verification of a previously
+  downloaded file with the expected size
+- Fixed resuming a partially downloaded batch file when the response to the range
+  request is not `206 Partial Content`. The file is now restarted from the first
+  byte instead of the full response being appended to the partial file
 
 ## 0.71.0 - 2026-12-15
 

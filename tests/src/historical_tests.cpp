@@ -340,6 +340,60 @@ TEST_F(HistoricalTests, TestBatchDownloadResume) {
   EXPECT_EQ(std::filesystem::file_size(path), std::filesystem::file_size(source_path));
 }
 
+void CopyPrefix(const std::filesystem::path& source_path,
+                const std::filesystem::path& dest_path, std::size_t size) {
+  InFileStream source{source_path};
+  OutFileStream dest{dest_path};
+  std::vector<std::byte> buf(size);
+  source.ReadExact(buf.data(), buf.size());
+  dest.WriteAll(buf.data(), buf.size());
+}
+
+TEST_F(HistoricalTests, TestBatchDownloadResumeRangeIgnored) {
+  const auto kJobId = "job123";
+  const TempFile temp_dbn_file{tmp_path_ / "job123/test.dbn"};
+  const auto source_path = TEST_DATA_DIR "/test_data.mbo.v3.dbn";
+  mock_server_.MockGetJson("/v0/batch.list_files", {{"job_id", kJobId}},
+                           kListFilesResp);
+  mock_server_.MockGetFileIgnoringRange("/v0/job_id/test.dbn", source_path);
+  CopyPrefix(source_path, temp_dbn_file.Path(), 50);
+  logger_ = mock::MockLogReceiver{
+      LogLevel::Warning, [](auto, LogLevel, const std::string& msg) {
+        EXPECT_THAT(msg, testing::HasSubstr(
+                             "expected HTTP 206 for a range request but received 200"));
+      }};
+  const auto port = mock_server_.ListenOnThread();
+  databento::Historical target = Client(port);
+  const std::filesystem::path path =
+      target.BatchDownload(tmp_path_, kJobId, "test.dbn");
+  EXPECT_EQ(std::filesystem::file_size(path), std::filesystem::file_size(source_path));
+  EXPECT_EQ(logger_.CallCount(), 1);
+}
+
+TEST_F(HistoricalTests, TestBatchDownloadExistingFileFailedChecksumWarns) {
+  const auto kJobId = "job123";
+  const TempFile temp_dbn_file{tmp_path_ / "job123/test.dbn"};
+  {
+    InFileStream source{TEST_DATA_DIR "/test_data.mbo.v3.dbn"};
+    std::vector<std::byte> corrupt(472);
+    source.ReadExact(corrupt.data(), corrupt.size());
+    corrupt.back() ^= std::byte{0xFF};
+    OutFileStream{temp_dbn_file.Path()}.WriteAll(corrupt.data(), corrupt.size());
+  }
+  mock_server_.MockGetJson("/v0/batch.list_files", {{"job_id", kJobId}},
+                           kListFilesResp);
+  logger_ = mock::MockLogReceiver{
+      LogLevel::Warning, [](auto, LogLevel, const std::string& msg) {
+        EXPECT_THAT(msg, testing::HasSubstr("failed checksum verification"));
+      }};
+  const auto port = mock_server_.ListenOnThread();
+  databento::Historical target = Client(port);
+  target.BatchDownload(tmp_path_, kJobId, "test.dbn");
+  target.BatchDownload(tmp_path_, kJobId, "test.dbn");
+  EXPECT_EQ(logger_.CallCount(), 2);
+  EXPECT_EQ(std::filesystem::file_size(temp_dbn_file.Path()), 472);
+}
+
 TEST_F(HistoricalTests, TestBatchDownloadSingleInvalidFile) {
   const auto kJobId = "654";
   mock_server_.MockGetJson("/v0/batch.list_files", {{"job_id", kJobId}},

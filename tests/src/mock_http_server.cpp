@@ -156,6 +156,14 @@ void MockHttpServer::MockGetDbnFile(const std::string& path,
   });
 }
 
+void MockHttpServer::MockGetFileIgnoringRange(const std::string& path,
+                                              const std::string& file_path) {
+  server_.Get(path, [file_path](const httplib::Request&, httplib::Response& resp) {
+    resp.status = 200;
+    resp.set_file_content(file_path, "application/octet-stream");
+  });
+}
+
 void MockHttpServer::CheckParams(const std::map<std::string, std::string>& params,
                                  const httplib::Request& req) {
   for (const auto& param : params) {

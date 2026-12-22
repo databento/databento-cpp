@@ -33,6 +33,7 @@ namespace detail {
 using HttpParams = std::multimap<std::string, std::string>;
 using HttpHeaders = std::multimap<std::string, std::string>;
 using HttpContentReceiver = std::function<bool(const char* data, std::size_t length)>;
+using HttpStatusCallback = std::function<void(int status)>;
 
 class HttpClient {
  public:
@@ -50,6 +51,7 @@ class HttpClient {
   nlohmann::json GetJson(const std::string& path, const HttpParams& params);
   nlohmann::json PostJson(const std::string& path, const HttpParams& form_params);
   void GetRawStream(const std::string& path, const HttpHeaders& headers,
+                    const HttpStatusCallback& on_success_status,
                     const HttpContentReceiver& callback);
   void PostRawStream(const std::string& path, const HttpParams& form_params,
                      const HttpContentReceiver& callback);

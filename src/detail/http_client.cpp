@@ -172,12 +172,21 @@ nlohmann::json HttpClient::PostJson(const std::string& path,
 }
 
 void HttpClient::GetRawStream(const std::string& path, const HttpHeaders& headers,
+                              const HttpStatusCallback& on_success_status,
                               const HttpContentReceiver& callback) {
   std::string err_body{};
   int err_status{};
+  const auto check_response = MakeStreamResponseHandler(log_receiver_, err_status);
   const httplib::Result res = client_->Get(
       path, ToHttplibHeaders(headers),
-      MakeStreamResponseHandler(log_receiver_, err_status),
+      [&check_response, &on_success_status,
+       &err_status](const httplib::Response& resp) {
+        check_response(resp);
+        if (err_status == 0) {
+          on_success_status(resp.status);
+        }
+        return true;
+      },
       [&callback, &err_body, &err_status](const char* data, std::size_t length) {
         // if an error response was received, read all content into
         // err_body

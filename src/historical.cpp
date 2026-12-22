@@ -144,9 +144,9 @@ void TryCreateDir(const std::filesystem::path& dir_name) {
 struct AlreadyDownloaded {};
 using FileExistsResult = std::variant<AlreadyDownloaded, std::optional<httplib::Range>>;
 
-FileExistsResult CheckIfFileExists(
-    databento::ILogReceiver* log_receiver, const std::filesystem::path& output_path,
-    std::uint64_t exp_size, std::optional<databento::detail::Sha256Hasher>& hasher) {
+FileExistsResult CheckIfFileExists(databento::ILogReceiver* log_receiver,
+                                   const std::filesystem::path& output_path,
+                                   std::uint64_t exp_size) {
   static constexpr auto kMethod = "Historical::CheckIfFileExists";
   std::error_code ec{};
   const auto actual_size = std::filesystem::file_size(output_path, ec);
@@ -161,15 +161,6 @@ FileExistsResult CheckIfFileExists(
           << " bytes, total: " << exp_size << " bytes";
       log_receiver->Receive(databento::LogLevel::Debug, log.str());
     }
-    if (hasher) {
-      // Hash previously downloaded data
-      std::vector<std::byte> buf(std::size_t{1} << 23U, std::byte{});
-      databento::InFileStream existing_file{output_path};
-      while (auto read_size = existing_file.ReadSome(buf.data(), buf.size())) {
-        hasher->Update(buf.data(), read_size);
-      }
-    }
-
     return httplib::Range{actual_size, -1};
   }
   if (actual_size == exp_size) {
@@ -188,14 +179,23 @@ FileExistsResult CheckIfFileExists(
 }
 
 void VerifyHash(databento::ILogReceiver* log_receiver,
-                std::optional<databento::detail::Sha256Hasher>& hasher,
+                const std::filesystem::path& output_path, std::string_view hash_algo,
                 std::string_view exp_hash) {
   static constexpr auto kMethod = "Historical::VerifyHash";
 
-  if (!hasher) {
+  if (hash_algo != "sha256") {
+    log_receiver->Receive(
+        databento::LogLevel::Warning,
+        "Skipping checksum with unsupported hash algorithm " + std::string{hash_algo});
     return;
   }
-  const auto hash = hasher->Finalize();
+  databento::detail::Sha256Hasher hasher;
+  std::vector<std::byte> buf(std::size_t{1} << 23U, std::byte{});
+  databento::InFileStream file{output_path};
+  while (auto read_size = file.ReadSome(buf.data(), buf.size())) {
+    hasher.Update(buf.data(), read_size);
+  }
+  const auto hash = hasher.Finalize();
   if (hash == exp_hash) {
     if (log_receiver->ShouldLog(databento::LogLevel::Debug)) {
       std::ostringstream log;
@@ -476,14 +476,6 @@ void Historical<Fsm>::DownloadFile(const std::string& url,
   }
   const auto hash_algo = hash.substr(0, delimiter_idx);
   const auto exp_hash = hash.substr(delimiter_idx + 1);
-  std::optional<detail::Sha256Hasher> hasher{};
-  if (hash_algo == "sha256") {
-    hasher = detail::Sha256Hasher{};
-  } else {
-    log_receiver_->Receive(
-        LogLevel::Warning,
-        "Skipping checksum with unsupported hash algorithm " + std::string{hash_algo});
-  }
 
   std::ostringstream ss;
   ss << '[' << kMethod << "] Downloading batch file " << path << " to " << output_path;
@@ -492,30 +484,34 @@ void Historical<Fsm>::DownloadFile(const std::string& url,
   constexpr auto kMaxRetries = 5;
   auto retry = 0;
   while (true) {
-    const auto exists_res =
-        ::CheckIfFileExists(log_receiver_, output_path, exp_size, hasher);
+    const auto exists_res = ::CheckIfFileExists(log_receiver_, output_path, exp_size);
     if (std::holds_alternative<AlreadyDownloaded>(exists_res)) {
-      return;
+      break;
     }
     detail::HttpHeaders http_headers;
     const auto opt_range = std::get<std::optional<httplib::Range>>(exists_res);
-    std::ios::openmode mode = std::ios::binary;
     if (opt_range) {
       auto [key, val] = httplib::make_range_header({*opt_range});
       http_headers.emplace(std::move(key), std::move(val));
-      // `ate` **and** `in` required to properly append
-      mode |= std::ios::in | std::ios::ate;
     }
-    OutFileStream out_file{output_path, mode};
+    std::optional<OutFileStream> out_file;
     try {
       this->client_.GetRawStream(
           path, http_headers,
-          [&hasher, &out_file](const char* data, std::size_t length) {
-            const auto bytes = reinterpret_cast<const std::byte*>(data);
-            if (hasher) {
-              hasher->Update(bytes, length);
+          [this, &opt_range, &out_file, &output_path](int status) {
+            std::ios::openmode mode = std::ios::binary;
+            if (opt_range && status == 206) {
+              mode |= std::ios::app;
+            } else if (opt_range) {
+              std::ostringstream log;
+              log << '[' << kMethod << "] Restarting download of " << output_path
+                  << ", expected HTTP 206 for a range request but received " << status;
+              log_receiver_->Receive(LogLevel::Warning, log.str());
             }
-            out_file.WriteAll(bytes, length);
+            out_file.emplace(output_path, mode);
+          },
+          [&out_file](const char* data, std::size_t length) {
+            out_file->WriteAll(reinterpret_cast<const std::byte*>(data), length);
             return true;
           });
     } catch (const databento::Exception& exc) {
@@ -527,10 +523,6 @@ void Historical<Fsm>::DownloadFile(const std::string& url,
       ss << '[' << kMethod << "] Retrying download attempt " << retry + 1 << " after "
          << exc.what();
       log_receiver_->Receive(LogLevel::Error, ss.str());
-      // reset hasher
-      if (hasher) {
-        hasher = detail::Sha256Hasher{};
-      }
       continue;
     }
 
@@ -539,9 +531,9 @@ void Historical<Fsm>::DownloadFile(const std::string& url,
       ss << '[' << kMethod << ']' << " Completed download of " << path;
       log_receiver_->Receive(LogLevel::Debug, ss.str());
     }
-    ::VerifyHash(log_receiver_, hasher, exp_hash);
-    return;
+    break;
   }
+  ::VerifyHash(log_receiver_, output_path, hash_algo, exp_hash);
 }
 
 template <typename Fsm>

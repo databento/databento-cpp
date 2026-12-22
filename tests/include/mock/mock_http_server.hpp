@@ -54,6 +54,7 @@ class MockHttpServer {
   void MockGetDbnFile(const std::string& path,
 
                       const std::string& dbn_path);
+  void MockGetFileIgnoringRange(const std::string& path, const std::string& file_path);
 
  private:
   using SharedConstBuffer = std::shared_ptr<const detail::Buffer>;
