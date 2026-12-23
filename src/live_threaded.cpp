@@ -1,11 +1,14 @@
 #include "databento/live_threaded.hpp"
 
+#include <algorithm>  // min
 #include <atomic>
 #include <chrono>  // milliseconds
 #include <condition_variable>
 #include <exception>
 #include <mutex>
+#include <optional>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <utility>  // forward, move, swap
 
@@ -16,6 +19,30 @@
 #include "databento/v4/live.hpp"
 
 using databento::detail::LiveThreaded;
+
+namespace {
+class Backoff {
+ public:
+  std::chrono::milliseconds Next() {
+    const auto delay = delay_;
+    delay_ =
+        delay_ == std::chrono::milliseconds{} ? kInitial : std::min(delay_ * 2, kMax);
+    return delay;
+  }
+  void ResetIfHealthy(std::chrono::steady_clock::duration streamed) {
+    if (streamed >= kResetAfter) {
+      delay_ = {};
+    }
+  }
+
+ private:
+  static constexpr std::chrono::milliseconds kInitial{std::chrono::seconds{1}};
+  static constexpr std::chrono::milliseconds kMax{std::chrono::seconds{30}};
+  static constexpr std::chrono::seconds kResetAfter{60};
+
+  std::chrono::milliseconds delay_{};
+};
+}  // namespace
 
 template <typename Fsm>
 struct LiveThreaded<Fsm>::Impl {
@@ -29,14 +56,58 @@ struct LiveThreaded<Fsm>::Impl {
     last_cb_ret_cv.notify_all();
   }
 
+  void RequestStop() {
+    {
+      const std::lock_guard<std::mutex> lock{keep_going_mutex};
+      keep_going.store(false, std::memory_order_relaxed);
+    }
+    keep_going_cv.notify_all();
+  }
+
+  bool IsStoppedDuring(std::chrono::milliseconds delay) {
+    std::unique_lock<std::mutex> lock{keep_going_mutex};
+    return keep_going_cv.wait_for(
+        lock, delay, [this] { return !keep_going.load(std::memory_order_relaxed); });
+  }
+
+  bool IsDisconnected() {
+    const std::lock_guard<std::mutex> lock{blocking_mutex};
+    return is_disconnected;
+  }
+
+  void SetDisconnected() {
+    const std::lock_guard<std::mutex> lock{blocking_mutex};
+    is_disconnected = true;
+  }
+
+  Metadata Start() {
+    const std::lock_guard<std::mutex> lock{blocking_mutex};
+    return blocking.Start();
+  }
+
+  void Stop() {
+    const std::lock_guard<std::mutex> lock{blocking_mutex};
+    blocking.Stop();
+  }
+
+  void ReconnectAndResubscribe() {
+    const std::lock_guard<std::mutex> lock{blocking_mutex};
+    blocking.Reconnect();
+    is_disconnected = false;
+    blocking.Resubscribe();
+  }
+
   ILogReceiver* log_receiver;
   std::atomic<std::thread::id> thread_id_{};
-  // Set to false when destructor is called
   std::atomic<bool> keep_going{true};
+  std::mutex keep_going_mutex;
+  std::condition_variable keep_going_cv;
+  bool is_disconnected{};
   KeepGoing last_cb_ret{KeepGoing::Continue};
   std::mutex last_cb_ret_mutex;
   std::condition_variable last_cb_ret_cv;
   LiveBlocking<Fsm> blocking;
+  std::mutex blocking_mutex;
 };
 
 template <typename Fsm>
@@ -51,7 +122,7 @@ LiveThreaded<Fsm>::LiveThreaded(LiveThreaded&& other) noexcept
 template <typename Fsm>
 LiveThreaded<Fsm>& LiveThreaded<Fsm>::operator=(LiveThreaded&& rhs) noexcept {
   if (impl_) {
-    impl_->keep_going.store(false, std::memory_order_relaxed);
+    impl_->RequestStop();
   }
   std::swap(impl_, rhs.impl_);
   std::swap(thread_, rhs.thread_);
@@ -61,7 +132,7 @@ LiveThreaded<Fsm>& LiveThreaded<Fsm>::operator=(LiveThreaded&& rhs) noexcept {
 template <typename Fsm>
 LiveThreaded<Fsm>::~LiveThreaded() {
   if (impl_) {
-    impl_->keep_going.store(false, std::memory_order_relaxed);
+    impl_->RequestStop();
   }
 }
 
@@ -174,12 +245,14 @@ std::vector<databento::LiveUnsubscription>& LiveThreaded<Fsm>::Unsubscriptions()
 template <typename Fsm>
 void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
                                   Schema schema, SType stype_in) {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Subscribe(symbols, schema, stype_in);
 }
 
 template <typename Fsm>
 void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
                                   Schema schema, SType stype_in, UnixNanos start) {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Subscribe(symbols, schema, stype_in, start);
 }
 
@@ -187,18 +260,21 @@ template <typename Fsm>
 void LiveThreaded<Fsm>::Subscribe(const std::vector<std::string>& symbols,
                                   Schema schema, SType stype_in,
                                   const std::string& start) {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Subscribe(symbols, schema, stype_in, start);
 }
 
 template <typename Fsm>
 void LiveThreaded<Fsm>::SubscribeWithSnapshot(const std::vector<std::string>& symbols,
                                               Schema schema, SType stype_in) {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.SubscribeWithSnapshot(symbols, schema, stype_in);
 }
 
 template <typename Fsm>
 void LiveThreaded<Fsm>::Unsubscribe(const std::vector<std::string>& symbols,
                                     Schema schema, SType stype_in) {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Unsubscribe(symbols, schema, stype_in);
 }
 
@@ -233,11 +309,14 @@ void LiveThreaded<Fsm>::Start(MetadataCallback metadata_callback,
 
 template <typename Fsm>
 void LiveThreaded<Fsm>::Reconnect() {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Reconnect();
+  impl_->is_disconnected = false;
 }
 
 template <typename Fsm>
 void LiveThreaded<Fsm>::Resubscribe() {
+  const std::lock_guard<std::mutex> lock{impl_->blocking_mutex};
   impl_->blocking.Resubscribe();
 }
 
@@ -268,9 +347,6 @@ void LiveThreaded<Fsm>::ProcessingThread(Impl* impl,
                                          MetadataCallback&& metadata_callback,
                                          RecordCallback&& record_callback,
                                          ExceptionCallback&& exception_callback) {
-  // Thread safety: non-const calls to `blocking` are only performed from this
-  // thread
-
   static constexpr auto kMethodName = "LiveThreaded::ProcessingThread";
   constexpr std::chrono::milliseconds kTimeout{50};
 
@@ -278,41 +354,45 @@ void LiveThreaded<Fsm>::ProcessingThread(Impl* impl,
   const auto metadata_cb{std::move(metadata_callback)};
   const auto record_cb{std::move(record_callback)};
   const auto exception_cb{std::move(exception_callback)};
-  // Start loop
+  Backoff backoff;
   while (impl->keep_going.load(std::memory_order_relaxed)) {
+    std::string_view message = "Caught exception starting session: ";
+    std::optional<std::chrono::steady_clock::time_point> streaming_since;
     try {
-      auto metadata = impl->blocking.Start();
+      if (impl->IsDisconnected()) {
+        if (impl->IsStoppedDuring(backoff.Next())) {
+          return;
+        }
+        message = "Caught exception reconnecting: ";
+        impl->ReconnectAndResubscribe();
+        message = "Caught exception starting session: ";
+        if (!impl->keep_going.load(std::memory_order_relaxed)) {
+          return;
+        }
+      }
+      auto metadata = impl->Start();
       if (metadata_cb) {
         metadata_cb(std::move(metadata));
       }
-    } catch (const std::exception& exc) {
-      if (ExceptionHandler(impl, exception_cb, exc, kMethodName,
-                           "Caught exception starting session: ") ==
-          ExceptionAction::Restart) {
-        continue;  // restart Start loop
-      } else {
-        return;
-      }
-    }
-    // NextRecord loop
-    while (impl->keep_going.load(std::memory_order_relaxed)) {
-      try {
+      message = "Caught exception reading next record: ";
+      streaming_since = std::chrono::steady_clock::now();
+      while (impl->keep_going.load(std::memory_order_relaxed)) {
         const RecordType* rec = impl->blocking.NextRecord(kTimeout);
         if (rec) {
           if (record_cb(*rec) == KeepGoing::Stop) {
-            impl->blocking.Stop();
+            impl->Stop();
             impl->NotifyOfStop();
             return;
           }
         }  // else timeout
-      } catch (const std::exception& exc) {
-        if (ExceptionHandler(impl, exception_cb, exc, kMethodName,
-                             "Caught exception reading next record: ") ==
-            ExceptionAction::Restart) {
-          break;  // break out of NextRecord loop, to restart Start loop
-        } else {
-          return;
-        }
+      }
+    } catch (const std::exception& exc) {
+      if (streaming_since) {
+        backoff.ResetIfHealthy(std::chrono::steady_clock::now() - *streaming_since);
+      }
+      if (ExceptionHandler(impl, exception_cb, exc, kMethodName, message) ==
+          ExceptionAction::Stop) {
+        return;
       }
     }
   }
@@ -322,6 +402,7 @@ template <typename Fsm>
 typename LiveThreaded<Fsm>::ExceptionAction LiveThreaded<Fsm>::ExceptionHandler(
     Impl* impl, const ExceptionCallback& exception_callback, const std::exception& exc,
     std::string_view pretty_function_name, std::string_view message) {
+  impl->SetDisconnected();
   if (exception_callback) {
     // An exception escaping the processing thread would call `std::terminate`
     try {
@@ -343,7 +424,7 @@ typename LiveThreaded<Fsm>::ExceptionAction LiveThreaded<Fsm>::ExceptionHandler(
       impl->log_receiver->Receive(LogLevel::Error, log_ss.str());
     }
   }
-  impl->blocking.Stop();
+  impl->Stop();
   std::ostringstream log_ss;
   log_ss << pretty_function_name << ' ' << message << exc.what()
          << ". Stopping thread.";

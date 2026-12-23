@@ -1061,6 +1061,27 @@ TEST_F(LiveBlockingTests, TestHeartbeatTimeoutOnNextRecord) {
   ASSERT_THROW(target.NextRecord(), databento::HeartbeatTimeoutError);
 }
 
+TEST_F(LiveBlockingTests, TestStartTimesOutWithoutMetadata) {
+  constexpr auto kTsOut = false;
+  const mock::MockLsgServer mock_server{
+      dataset::kXnasItch, kTsOut, [](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        std::this_thread::sleep_for(std::chrono::seconds{2});
+      }};
+  TimeoutConf timeout_conf{};
+  timeout_conf.metadata = std::chrono::seconds{1};
+
+  LiveBlocking target = builder_.SetDataset(dataset::kXnasItch)
+                            .SetSendTsOut(kTsOut)
+                            .SetTimeoutConf(timeout_conf)
+                            .SetAddress(kLocalhost, mock_server.Port())
+                            .BuildBlocking();
+  ASSERT_THAT([&target] { target.Start(); },
+              testing::ThrowsMessage<TcpError>(
+                  testing::HasSubstr("Timed out waiting for the session metadata")));
+}
+
 TEST_F(LiveBlockingTests, TestHeartbeatTimeoutOnNextRecordWithTimeout) {
   constexpr auto kTsOut = false;
   constexpr auto kHeartbeatInterval = std::chrono::seconds{1};

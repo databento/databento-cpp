@@ -33,6 +33,7 @@ class LiveThreaded;
 struct TimeoutConf {
   std::chrono::seconds connect{10};
   std::chrono::seconds auth{30};
+  std::chrono::seconds metadata{30};
 };
 
 namespace detail {

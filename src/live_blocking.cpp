@@ -12,7 +12,7 @@
 
 #include "databento/constants.hpp"  //  kApiKeyLength
 #include "databento/detail/sha256_hasher.hpp"
-#include "databento/exceptions.hpp"  // LiveApiError
+#include "databento/exceptions.hpp"  // LiveApiError, TcpError
 #include "databento/live.hpp"        // LiveBuilder
 #include "databento/log.hpp"         // ILogReceiver
 #include "databento/record.hpp"      // Record
@@ -36,6 +36,28 @@ databento::detail::TcpClient::RetryConf RetryConfFrom(
   retry_conf.connect_timeout = timeout_conf.connect;
   return retry_conf;
 }
+
+class Deadline {
+ public:
+  Deadline(std::chrono::seconds timeout, const char* timeout_msg)
+      : deadline_{
+            std::chrono::steady_clock::now() +
+            std::chrono::duration_cast<std::chrono::steady_clock::duration>(timeout)},
+        timeout_msg_{timeout_msg} {}
+
+  std::chrono::milliseconds Remaining() const {
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= deadline_) {
+      Throw();
+    }
+    return std::chrono::ceil<std::chrono::milliseconds>(deadline_ - now);
+  }
+  [[noreturn]] void Throw() const { throw databento::TcpError{0, timeout_msg_}; }
+
+ private:
+  std::chrono::steady_clock::time_point deadline_;
+  const char* timeout_msg_;
+};
 }  // namespace
 
 template <typename Fsm>
@@ -239,6 +261,8 @@ databento::Metadata LiveBlocking<Fsm>::Start() {
   // Authentication may have read part of the DBN stream
   fsm_.WriteAll(buffer_.ReadBegin(), buffer_.ReadCapacity());
   buffer_.Clear();
+  const Deadline deadline{timeout_conf_.metadata,
+                          "Timed out waiting for the session metadata"};
   while (true) {
     switch (fsm_.Process()) {
       case Fsm::Status::Metadata: {
@@ -251,7 +275,10 @@ databento::Metadata LiveBlocking<Fsm>::Start() {
       case Fsm::Status::ReadMore: {
         std::size_t length{};
         auto* space = fsm_.Space(&length);
-        const auto read_res = connection_.ReadSome(space, length);
+        const auto read_res = connection_.ReadSome(space, length, deadline.Remaining());
+        if (read_res.status == Status::Timeout) {
+          deadline.Throw();
+        }
         if (read_res.read_size == 0) {
           throw LiveApiError{"Gateway closed the session before sending metadata"};
         }
@@ -424,17 +451,8 @@ std::string LiveBlocking<Fsm>::DetermineGateway() const {
 template <typename Fsm>
 std::uint64_t LiveBlocking<Fsm>::Authenticate() {
   static constexpr auto kMethodName = "LiveBlocking::Authenticate";
-  const auto deadline = std::chrono::steady_clock::now() +
-                        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                            timeout_conf_.auth);
-  auto remaining = [&deadline]() {
-    const auto now = std::chrono::steady_clock::now();
-    if (now >= deadline) {
-      throw TcpError{0, "Authentication timed out"};
-    }
-    return std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
-  };
-  const std::string challenge_key = DecodeChallenge(remaining()) + '|' + key_;
+  const Deadline deadline{timeout_conf_.auth, "Authentication timed out"};
+  const std::string challenge_key = DecodeChallenge(deadline.Remaining()) + '|' + key_;
 
   const std::string auth = GenerateCramReply(challenge_key);
   const std::string req = EncodeAuthReq(auth);
@@ -444,7 +462,7 @@ std::uint64_t LiveBlocking<Fsm>::Authenticate() {
     log_receiver_->Receive(LogLevel::Debug, log_ss.str());
   }
   connection_.WriteAll(req);
-  const std::uint64_t session_id = DecodeAuthResp(remaining());
+  const std::uint64_t session_id = DecodeAuthResp(deadline.Remaining());
 
   if (log_receiver_->ShouldLog(LogLevel::Info)) {
     std::ostringstream log_ss;

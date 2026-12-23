@@ -3,11 +3,16 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
 #include <memory>
-#include <thread>  // this_thread
+#include <mutex>
+#include <optional>
+#include <stdexcept>  // runtime_error
+#include <thread>     // this_thread
 #include <variant>
+#include <vector>
 
 #include "databento/constants.hpp"
 #include "databento/datetime.hpp"
@@ -394,6 +399,119 @@ TEST_F(LiveThreadedTests, TestExceptionCallbackReconnectAndResubscribe) {
   EXPECT_EQ(exception_calls, 1);
   EXPECT_EQ(record_calls, 2);
   EXPECT_EQ(logger_.CallCount(), 1);
+}
+
+TEST_F(LiveThreadedTests, TestRestartReconnectsAndResubscribes) {
+  constexpr auto kSchema = Schema::Trades;
+  constexpr auto kSType = SType::RawSymbol;
+  const std::vector<std::string> kSymbols{"ESZ6"};
+  constexpr TradeMsg kRec{DummyHeader<TradeMsg>(RType::Mbp0),
+                          1,
+                          2,
+                          Action::Add,
+                          Side::Ask,
+                          {},
+                          1,
+                          {},
+                          {},
+                          2};
+  const mock::MockLsgServer mock_server{
+      dataset::kXnasItch, kTsOut,
+      [&kSymbols, kSchema, kSType, kRec](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        self.Subscribe(kSymbols, kSchema, kSType, true);
+        self.Start();
+        self.SendRecord(kRec);
+        self.Close();
+        self.Accept();
+        self.Authenticate();
+        self.Subscribe(kSymbols, kSchema, kSType, true);
+        self.Start();
+        self.SendRecord(kRec);
+      }};
+  logger_ = mock::MockLogReceiver{
+      LogLevel::Warning, [](auto, databento::LogLevel, const std::string& msg) {
+        EXPECT_THAT(msg,
+                    testing::EndsWith(
+                        "Gateway closed the session. Attempting to restart session."));
+      }};
+  LiveThreaded target = builder_.SetDataset(dataset::kXnasItch)
+                            .SetSendTsOut(kTsOut)
+                            .SetAddress(kLocalhost, mock_server.Port())
+                            .BuildThreaded();
+  target.Subscribe(kSymbols, kSchema, kSType);
+  std::atomic<std::int32_t> record_calls{};
+  std::atomic<std::int32_t> exception_calls{};
+  target.Start(
+      {},
+      [&record_calls, kRec](const Record& record) {
+        EXPECT_EQ(record.Get<TradeMsg>(), kRec);
+        return ++record_calls == 2 ? KeepGoing::Stop : KeepGoing::Continue;
+      },
+      [&exception_calls](const std::exception&) {
+        ++exception_calls;
+        return LiveThreaded::ExceptionAction::Restart;
+      });
+  target.BlockForStop();
+  EXPECT_EQ(record_calls, 2);
+  EXPECT_EQ(exception_calls, 1);
+}
+
+TEST_F(LiveThreadedTests, TestRestartBacksOffAndStopsPromptly) {
+  constexpr auto kSchema = Schema::Trades;
+  constexpr auto kSType = SType::RawSymbol;
+  const std::vector<std::string> kSymbols{"ESZ6"};
+  constexpr auto kSessions = 3;
+  std::mutex accept_times_mutex;
+  std::vector<std::chrono::steady_clock::time_point> accept_times;
+  const mock::MockLsgServer mock_server{
+      dataset::kXnasItch, kTsOut,
+      [&kSymbols, kSchema, kSType, &accept_times_mutex,
+       &accept_times](mock::MockLsgServer& self) {
+        for (int i = 0; i < kSessions; ++i) {
+          self.Accept();
+          {
+            const std::lock_guard<std::mutex> lock{accept_times_mutex};
+            accept_times.emplace_back(std::chrono::steady_clock::now());
+          }
+          self.Authenticate();
+          self.Subscribe(kSymbols, kSchema, kSType, true);
+          self.Start();
+          self.Close();
+        }
+      }};
+  logger_ = mock::MockLogReceiver{LogLevel::Warning,
+                                  [](auto, databento::LogLevel, const std::string&) {}};
+  std::optional<LiveThreaded> target{builder_.SetDataset(dataset::kXnasItch)
+                                         .SetSendTsOut(kTsOut)
+                                         .SetAddress(kLocalhost, mock_server.Port())
+                                         .BuildThreaded()};
+  target->Subscribe(kSymbols, kSchema, kSType);
+  std::mutex mutex;
+  std::condition_variable cv;
+  std::int32_t exception_calls{};
+  target->Start(
+      {}, [](const Record&) { return KeepGoing::Continue; },
+      [&mutex, &cv, &exception_calls](const std::exception&) {
+        {
+          const std::lock_guard<std::mutex> lock{mutex};
+          ++exception_calls;
+        }
+        cv.notify_one();
+        return LiveThreaded::ExceptionAction::Restart;
+      });
+  {
+    std::unique_lock<std::mutex> lock{mutex};
+    cv.wait(lock, [&exception_calls] { return exception_calls == kSessions; });
+  }
+  const auto destroy_start = std::chrono::steady_clock::now();
+  target.reset();
+  EXPECT_LT(std::chrono::steady_clock::now() - destroy_start, std::chrono::seconds{1});
+  const std::lock_guard<std::mutex> lock{accept_times_mutex};
+  ASSERT_EQ(accept_times.size(), kSessions);
+  EXPECT_LT(accept_times[1] - accept_times[0], std::chrono::seconds{1});
+  EXPECT_GE(accept_times[2] - accept_times[1], std::chrono::seconds{1});
 }
 
 TEST_F(LiveThreadedTests, TestBlockForStopReturnsWhenStartFails) {

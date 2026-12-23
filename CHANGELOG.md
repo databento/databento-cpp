@@ -4,8 +4,16 @@
 
 ### Enhancements
 - Added `TradingEvent` variant `ReferencePriceFixing`
+- Added automatic reconnection to `LiveThreaded`
+  - Changed `LiveThreaded` to reconnect with a backoff and resubscribe when the
+    exception callback returns `ExceptionAction::Restart`. Calling `Reconnect()` and
+    `Resubscribe()` in the exception callback is no longer necessary
+- Added `metadata` to `TimeoutConf` for how long `LiveBlocking::Start()` and
+  `LiveThreaded` wait for the session metadata
 
 ### Bug fixes
+- Fixed data races between `LiveThreaded` subscription methods called from another
+  thread and reconnecting from the exception callback
 - Fixed `Record::Get()` and `Record::GetIf()` reading past a record shorter than the
   requested type, such as a DBN version 1 definition. `Get()` now throws and `GetIf()`
   aborts, matching `RecordRef::try_get()` and `RecordRef::get()` in Rust

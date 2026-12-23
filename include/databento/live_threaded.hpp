@@ -35,17 +35,15 @@ class LiveThreaded {
   using RecordCallback = std::function<KeepGoing(const RecordType&)>;
 
   enum class ExceptionAction : std::uint8_t {
-    // Start a new session. Return this instead of calling `Start`, which would
-    // cause a deadlock.
+    // Reconnect, resubscribe, and start a new session. Return this instead of
+    // calling `Start`.
     Restart,
     // Close the connection and stop the callback thread.
     Stop,
   };
-  // Called from the processing thread when starting a session or reading a record
-  // throws. A callback that reconnects should catch exceptions from `Reconnect` and
-  // `Resubscribe`, e.g. while the gateway is unreachable, and retry with a backoff.
-  // If the callback throws, the client logs the exception and stops as if the
-  // callback returned `Stop`.
+  // Called from the processing thread when starting a session, reading a record, or
+  // reconnecting throws. If the callback throws, the client logs the exception and
+  // stops as if the callback returned `Stop`.
   using ExceptionCallback = std::function<ExceptionAction(const std::exception&)>;
 
   static LiveBuilder<Fsm> Builder();
@@ -70,6 +68,8 @@ class LiveThreaded {
   databento::Compression Compression() const;
   std::optional<databento::SlowReaderBehavior> SlowReaderBehavior() const;
   const databento::TimeoutConf& TimeoutConf() const;
+  // After `Start`, read the session ID and subscriptions only from the callbacks,
+  // because a restart replaces them.
   std::uint64_t SessionId() const;
   const std::vector<LiveSubscription>& Subscriptions() const;
   std::vector<LiveSubscription>& Subscriptions();
@@ -95,16 +95,18 @@ class LiveThreaded {
   void Unsubscribe(const std::vector<std::string>& symbols, Schema schema,
                    SType stype_in);
   // Notifies the gateway to start sending messages for all subscriptions.
-  // `metadata_callback` will be called exactly once, before any calls to
-  // `record_callback`. `record_callback` will be called for records from all
-  // subscriptions.
+  // `metadata_callback` will be called once per session, before any calls to
+  // `record_callback` for that session. Each restart starts a new session.
+  // `record_callback` will be called for records from all subscriptions.
   //
   // This method should only be called once per instance.
   void Start(RecordCallback record_callback);
   void Start(MetadataCallback metadata_callback, RecordCallback record_callback);
   void Start(MetadataCallback metadata_callback, RecordCallback record_callback,
              ExceptionCallback exception_callback);
-  // Closes the current connection, and attempts to reconnect to the gateway.
+  // Closes the current connection, and attempts to reconnect to the gateway. After
+  // `Start`, call it and `Resubscribe` only from the callbacks. Returning `Restart`
+  // from the exception callback reconnects and resubscribes without them.
   void Reconnect();
   void Resubscribe();
   // Blocking wait with an optional timeout for the session to close when the
