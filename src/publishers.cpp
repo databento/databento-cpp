@@ -236,6 +236,9 @@ const char* ToString(Venue venue) {
     case Venue::Xlon: {
       return "XLON";
     }
+    case Venue::Fmxx: {
+      return "FMXX";
+    }
     default: {
       return "Unknown";
     }
@@ -474,6 +477,9 @@ Venue FromString(const std::string& str) {
   if (str == "XLON") {
     return Venue::Xlon;
   }
+  if (str == "FMXX") {
+    return Venue::Fmxx;
+  }
   throw InvalidArgumentError{"FromString<Venue>", "str",
                              "unknown value '" + str + '\''};
 }
@@ -647,6 +653,9 @@ const char* ToString(Dataset dataset) {
     }
     case Dataset::XlonGtp: {
       return "XLON.GTP";
+    }
+    case Dataset::FmxxBimp: {
+      return "FMXX.BIMP";
     }
     default: {
       return "Unknown";
@@ -828,6 +837,9 @@ Dataset FromString(const std::string& str) {
   }
   if (str == "XLON.GTP") {
     return Dataset::XlonGtp;
+  }
+  if (str == "FMXX.BIMP") {
+    return Dataset::FmxxBimp;
   }
   throw InvalidArgumentError{"FromString<Dataset>", "str",
                              "unknown value '" + str + '\''};
@@ -1308,6 +1320,12 @@ Venue PublisherVenue(Publisher publisher) {
     }
     case Publisher::XlonGtpXlon: {
       return Venue::Xlon;
+    }
+    case Publisher::FmxxBimpFmxx: {
+      return Venue::Fmxx;
+    }
+    case Publisher::FmxxBimpXoff: {
+      return Venue::Xoff;
     }
     default: {
       throw InvalidArgumentError{
@@ -1793,6 +1811,12 @@ Dataset PublisherDataset(Publisher publisher) {
     case Publisher::XlonGtpXlon: {
       return Dataset::XlonGtp;
     }
+    case Publisher::FmxxBimpFmxx: {
+      return Dataset::FmxxBimp;
+    }
+    case Publisher::FmxxBimpXoff: {
+      return Dataset::FmxxBimp;
+    }
     default: {
       throw InvalidArgumentError{
           "PublisherDataset", "publisher",
@@ -2277,6 +2301,12 @@ const char* ToString(Publisher publisher) {
     }
     case Publisher::XlonGtpXlon: {
       return "XLON.GTP.XLON";
+    }
+    case Publisher::FmxxBimpFmxx: {
+      return "FMXX.BIMP.FMXX";
+    }
+    case Publisher::FmxxBimpXoff: {
+      return "FMXX.BIMP.XOFF";
     }
     default: {
       return "Unknown";
@@ -2764,6 +2794,12 @@ Publisher FromString(const std::string& str) {
   }
   if (str == "XLON.GTP.XLON") {
     return Publisher::XlonGtpXlon;
+  }
+  if (str == "FMXX.BIMP.FMXX") {
+    return Publisher::FmxxBimpFmxx;
+  }
+  if (str == "FMXX.BIMP.XOFF") {
+    return Publisher::FmxxBimpXoff;
   }
   throw InvalidArgumentError{"FromString<Publisher>", "str",
                              "unknown value '" + str + '\''};

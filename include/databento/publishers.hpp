@@ -157,6 +157,8 @@ enum class Venue : std::uint16_t {
   Xhkf = 74,
   // London Stock Exchange (Unreleased)
   Xlon = 75,
+  // FMX Futures Exchange (Unreleased)
+  Fmxx = 76,
 };
 
 // A source of data.
@@ -273,6 +275,8 @@ enum class Dataset : std::uint16_t {
   XhkfOmdd = 55,
   // LSE Group Ticker Plant (Unreleased)
   XlonGtp = 56,
+  // FMX Futures Binary Market Data Protocol (Unreleased)
+  FmxxBimp = 57,
 };
 
 // A specific Venue from a specific data source.
@@ -593,6 +597,10 @@ enum class Publisher : std::uint16_t {
   XhkfOmddXoff = 157,
   // LSE - London Stock Exchange (Unreleased)
   XlonGtpXlon = 158,
+  // FMX Futures Exchange (Unreleased)
+  FmxxBimpFmxx = 159,
+  // FMX Futures Exchange - Off-Market Trades (Unreleased)
+  FmxxBimpXoff = 160,
 };
 
 // Get a Publisher's Venue.
