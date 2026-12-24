@@ -239,6 +239,12 @@ const char* ToString(Venue venue) {
     case Venue::Fmxx: {
       return "FMXX";
     }
+    case Venue::Xasx: {
+      return "XASX";
+    }
+    case Venue::Xsfe: {
+      return "XSFE";
+    }
     default: {
       return "Unknown";
     }
@@ -480,6 +486,12 @@ Venue FromString(const std::string& str) {
   if (str == "FMXX") {
     return Venue::Fmxx;
   }
+  if (str == "XASX") {
+    return Venue::Xasx;
+  }
+  if (str == "XSFE") {
+    return Venue::Xsfe;
+  }
   throw InvalidArgumentError{"FromString<Venue>", "str",
                              "unknown value '" + str + '\''};
 }
@@ -656,6 +668,12 @@ const char* ToString(Dataset dataset) {
     }
     case Dataset::FmxxBimp: {
       return "FMXX.BIMP";
+    }
+    case Dataset::XasxItch: {
+      return "XASX.ITCH";
+    }
+    case Dataset::XsfeMdp: {
+      return "XSFE.MDP";
     }
     default: {
       return "Unknown";
@@ -840,6 +858,12 @@ Dataset FromString(const std::string& str) {
   }
   if (str == "FMXX.BIMP") {
     return Dataset::FmxxBimp;
+  }
+  if (str == "XASX.ITCH") {
+    return Dataset::XasxItch;
+  }
+  if (str == "XSFE.MDP") {
+    return Dataset::XsfeMdp;
   }
   throw InvalidArgumentError{"FromString<Dataset>", "str",
                              "unknown value '" + str + '\''};
@@ -1326,6 +1350,12 @@ Venue PublisherVenue(Publisher publisher) {
     }
     case Publisher::FmxxBimpXoff: {
       return Venue::Xoff;
+    }
+    case Publisher::XasxItchXasx: {
+      return Venue::Xasx;
+    }
+    case Publisher::XsfeMdpXsfe: {
+      return Venue::Xsfe;
     }
     default: {
       throw InvalidArgumentError{
@@ -1817,6 +1847,12 @@ Dataset PublisherDataset(Publisher publisher) {
     case Publisher::FmxxBimpXoff: {
       return Dataset::FmxxBimp;
     }
+    case Publisher::XasxItchXasx: {
+      return Dataset::XasxItch;
+    }
+    case Publisher::XsfeMdpXsfe: {
+      return Dataset::XsfeMdp;
+    }
     default: {
       throw InvalidArgumentError{
           "PublisherDataset", "publisher",
@@ -2307,6 +2343,12 @@ const char* ToString(Publisher publisher) {
     }
     case Publisher::FmxxBimpXoff: {
       return "FMXX.BIMP.XOFF";
+    }
+    case Publisher::XasxItchXasx: {
+      return "XASX.ITCH.XASX";
+    }
+    case Publisher::XsfeMdpXsfe: {
+      return "XSFE.MDP.XSFE";
     }
     default: {
       return "Unknown";
@@ -2800,6 +2842,12 @@ Publisher FromString(const std::string& str) {
   }
   if (str == "FMXX.BIMP.XOFF") {
     return Publisher::FmxxBimpXoff;
+  }
+  if (str == "XASX.ITCH.XASX") {
+    return Publisher::XasxItchXasx;
+  }
+  if (str == "XSFE.MDP.XSFE") {
+    return Publisher::XsfeMdpXsfe;
   }
   throw InvalidArgumentError{"FromString<Publisher>", "str",
                              "unknown value '" + str + '\''};

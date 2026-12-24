@@ -159,6 +159,10 @@ enum class Venue : std::uint16_t {
   Xlon = 75,
   // FMX Futures Exchange (Unreleased)
   Fmxx = 76,
+  // Australian Securities Exchange (Unreleased)
+  Xasx = 77,
+  // ASX 24 (Unreleased)
+  Xsfe = 78,
 };
 
 // A source of data.
@@ -277,6 +281,10 @@ enum class Dataset : std::uint16_t {
   XlonGtp = 56,
   // FMX Futures Binary Market Data Protocol (Unreleased)
   FmxxBimp = 57,
+  // ASX Trade ITCH (Unreleased)
+  XasxItch = 58,
+  // ASX 24 Market Data Protocol (Unreleased)
+  XsfeMdp = 59,
 };
 
 // A specific Venue from a specific data source.
@@ -601,6 +609,10 @@ enum class Publisher : std::uint16_t {
   FmxxBimpFmxx = 159,
   // FMX Futures Exchange - Off-Market Trades (Unreleased)
   FmxxBimpXoff = 160,
+  // ASX - Australian Securities Exchange (Unreleased)
+  XasxItchXasx = 161,
+  // ASX - ASX 24 (Unreleased)
+  XsfeMdpXsfe = 162,
 };
 
 // Get a Publisher's Venue.
