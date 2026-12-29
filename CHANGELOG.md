@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.72.1 - Upcoming
+## 0.73.0 - Upcoming
+
+### Enhancements
+- Added `TradingEvent` variant `ReferencePriceFixing`
 
 ### Bug fixes
 - Fixed `Record::Get()` and `Record::GetIf()` reading past a record shorter than the

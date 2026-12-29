@@ -627,6 +627,8 @@ enum TradingEvent : std::uint16_t {
   ImpliedMatchingOn = 3,
   // Implied matching is not available.
   ImpliedMatchingOff = 4,
+  // The venue is determining the reference price for an auction.
+  ReferencePriceFixing = 5,
 };
 }  // namespace trading_event
 using trading_event::TradingEvent;

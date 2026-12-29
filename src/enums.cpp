@@ -790,6 +790,9 @@ const char* ToString(TradingEvent trading_event) {
     case TradingEvent::ImpliedMatchingOff: {
       return "ImpliedMatchingOff";
     }
+    case TradingEvent::ReferencePriceFixing: {
+      return "ReferencePriceFixing";
+    }
     default: {
       return "Unknown";
     }
