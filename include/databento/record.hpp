@@ -32,7 +32,9 @@ struct RecordHeader {
   // The exchange timestamp in UNIX epoch nanoseconds.
   UnixNanos ts_event;
 
-  std::size_t Size() const;
+  std::size_t Size() const {
+    return static_cast<std::size_t>(length) * kLengthMultiplier;
+  }
   // Retrieve the publisher based on the publisher ID.
   enum Publisher Publisher() const { return static_cast<enum Publisher>(publisher_id); }
 };
@@ -59,25 +61,20 @@ class Record {
 
   template <typename T>
   const T& Get() const {
-    if (const auto* r = GetIf<T>()) {
-      return *r;
-    }
-    throw InvalidArgumentError{
-        "Get", "T", std::string{"rtype mismatch, found "} + ToString(RType())};
+    CheckCast<T>();
+    return *reinterpret_cast<const T*>(record_);
   }
   template <typename T>
   T& Get() {
-    if (auto* r = GetIf<T>()) {
-      return *r;
-    }
-    throw InvalidArgumentError{
-        "Get", "T", std::string{"rtype mismatch, found "} + ToString(RType())};
+    CheckCast<T>();
+    return *reinterpret_cast<T*>(record_);
   }
   template <typename T>
   const T* GetIf() const {
     if (!Holds<T>()) {
       return nullptr;
     }
+    AbortIfShorterThan(sizeof(T));
     return reinterpret_cast<const T*>(record_);
   }
   template <typename T>
@@ -85,14 +82,36 @@ class Record {
     if (!Holds<T>()) {
       return nullptr;
     }
+    AbortIfShorterThan(sizeof(T));
     return reinterpret_cast<T*>(record_);
   }
 
-  std::size_t Size() const;
+  std::size_t Size() const { return record_->Size(); }
   static std::size_t SizeOfSchema(Schema schema);
   static ::databento::RType RTypeFromSchema(Schema schema);
 
  private:
+  template <typename T>
+  void CheckCast() const {
+    if (!Holds<T>()) {
+      throw InvalidArgumentError{
+          "Get", "T", std::string{"rtype mismatch, found "} + ToString(RType())};
+    }
+    if (Size() < sizeof(T)) {
+      throw InvalidArgumentError{
+          "Get", "T",
+          "record has insufficient length, may be an earlier version of this record"};
+    }
+  }
+
+  void AbortIfShorterThan(std::size_t size) const {
+    if (Size() < size) {
+      AbortShortRecord(RType(), size, Size());
+    }
+  }
+  [[noreturn]] static void AbortShortRecord(::databento::RType rtype,
+                                            std::size_t expected, std::size_t actual);
+
   RecordHeader* record_;
 };
 

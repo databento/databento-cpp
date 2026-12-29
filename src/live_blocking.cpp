@@ -167,7 +167,6 @@ void LiveBlocking<Fsm>::Subscribe(LiveSubscription& subscription) {
       std::holds_alternative<std::string>(subscription.start)) {
     subscription.start = LiveSubscription::NoStart{};
   }
-  subscription.sent_at = std::chrono::system_clock::now();
   sub_counter_ = std::max(sub_counter_, subscription.id);
   std::ostringstream sub_msg;
   sub_msg << "schema=" << ToString(subscription.schema)
@@ -187,7 +186,6 @@ void LiveBlocking<Fsm>::Subscribe(std::string_view sub_msg,
 
 template <typename Fsm>
 void LiveBlocking<Fsm>::Unsubscribe(LiveUnsubscription& unsubscription) {
-  unsubscription.sent_at = std::chrono::system_clock::now();
   std::ostringstream unsub_msg;
   unsub_msg << "unsubscribe|schema=" << ToString(unsubscription.schema)
             << "|stype_in=" << ToString(unsubscription.stype_in);

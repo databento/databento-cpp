@@ -1,5 +1,7 @@
 #include "databento/record.hpp"
 
+#include <cstdio>   // fprintf, stderr
+#include <cstdlib>  // abort
 #include <string>
 
 #include "databento/enums.hpp"
@@ -10,11 +12,15 @@
 using databento::Record;
 using databento::RecordHeader;
 
-std::size_t RecordHeader::Size() const {
-  return static_cast<std::size_t>(length) * kLengthMultiplier;
+void Record::AbortShortRecord(databento::RType rtype, std::size_t expected,
+                              std::size_t actual) {
+  std::fprintf(stderr,
+               "Malformed %s record: expected length of at least %zu bytes, found %zu "
+               "bytes. Confirm the DBN version in the Metadata header and the version "
+               "upgrade policy\n",
+               ToString(rtype), expected, actual);
+  std::abort();
 }
-
-std::size_t Record::Size() const { return record_->Size(); }
 
 std::size_t Record::SizeOfSchema(const Schema schema) {
   switch (schema) {

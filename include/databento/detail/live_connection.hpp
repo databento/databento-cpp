@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,7 +41,9 @@ class LiveConnection : IWritable {
   void SetCompression(Compression compression);
 
  private:
-  TcpClient client_;
+  // Heap-allocated so the pointer `zstd_stream_` holds stays valid when the
+  // connection is moved.
+  std::unique_ptr<TcpClient> client_;
   std::optional<ZstdDecodeStream> zstd_stream_;
 };
 }  // namespace databento::detail

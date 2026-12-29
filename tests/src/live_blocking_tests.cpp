@@ -7,7 +7,8 @@
 #include <condition_variable>
 #include <cstring>  // strncpy
 #include <memory>
-#include <mutex>   // lock_guard, mutex, unique_lock
+#include <mutex>  // lock_guard, mutex, unique_lock
+#include <optional>
 #include <thread>  // this_thread
 #include <utility>
 #include <variant>
@@ -532,6 +533,40 @@ TEST_F(LiveBlockingTests, TestNextRecordWithZstdCompression) {
   }
 }
 
+TEST_F(LiveBlockingTests, TestNextRecordAfterMoveWithZstdCompression) {
+  constexpr auto kTsOut = false;
+  const auto kRecCount = 12;
+  constexpr OhlcvMsg kRec{DummyHeader<OhlcvMsg>(RType::Ohlcv1M), 1, 2, 3, 4, 5};
+  const mock::MockLsgServer mock_server{
+      dataset::kXnasItch, kTsOut, Compression::Zstd,
+      [kRec, kRecCount](mock::MockLsgServer& self) {
+        self.Accept();
+        self.Authenticate();
+        self.StartCompressed();
+        self.FlushCompression();
+        // Records arrive after the client moves
+        std::this_thread::sleep_for(std::chrono::milliseconds{200});
+        for (size_t i = 0; i < kRecCount; ++i) {
+          self.SendCompressedRecord(kRec);
+        }
+        self.FlushCompression();
+      }};
+
+  std::optional<LiveBlocking> source{builder_.SetDataset(dataset::kXnasItch)
+                                         .SetSendTsOut(kTsOut)
+                                         .SetCompression(Compression::Zstd)
+                                         .SetAddress(kLocalhost, mock_server.Port())
+                                         .BuildBlocking()};
+  source->Start();
+  LiveBlocking target{std::move(*source)};
+  source.reset();
+  for (size_t i = 0; i < kRecCount; ++i) {
+    const auto rec = target.NextRecord();
+    ASSERT_TRUE(rec.Holds<OhlcvMsg>()) << "Failed on call " << i;
+    EXPECT_EQ(rec.Get<OhlcvMsg>(), kRec);
+  }
+}
+
 TEST_F(LiveBlockingTests, TestNextRecordTimeout) {
   constexpr std::chrono::milliseconds kTimeout{50};
   constexpr auto kTsOut = false;
@@ -993,9 +1028,14 @@ TEST_F(LiveBlockingTests, TestResubscribeReplaysUnsubscribe) {
   ASSERT_EQ(target.Subscriptions().size(), 2);
   ASSERT_EQ(target.Unsubscriptions().size(), 1);
   ASSERT_THROW(target.NextRecord(), databento::LiveApiError);
+  const auto unsub_sent_at = target.Unsubscriptions()[0].sent_at;
+  const auto resub_sent_at = target.Subscriptions()[1].sent_at;
 
   target.Reconnect();
   target.Resubscribe();
+  // A retried `Resubscribe` replays in order only if the original times are kept
+  EXPECT_EQ(target.Unsubscriptions()[0].sent_at, unsub_sent_at);
+  EXPECT_EQ(target.Subscriptions()[1].sent_at, resub_sent_at);
   target.Start();
   const auto& rec = target.NextRecord();
   ASSERT_TRUE(rec.Holds<TradeMsg>());

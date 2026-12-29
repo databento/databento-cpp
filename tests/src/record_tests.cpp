@@ -6,8 +6,10 @@
 #include "databento/constants.hpp"
 #include "databento/datetime.hpp"  // TimeDeltaNanos, UnixNanos
 #include "databento/enums.hpp"
+#include "databento/exceptions.hpp"
 #include "databento/publishers.hpp"
 #include "databento/record.hpp"
+#include "databento/v1.hpp"
 
 namespace databento::tests {
 TEST(RecordTests, TestRecordToString) {
@@ -295,5 +297,16 @@ TEST(RecordTests, TestImbalanceMsgToString) {
     unpaired_side = None,
     significant_imbalance = 'N'
 })");
+}
+
+TEST(RecordTests, TestGetRejectsShorterRecord) {
+  v1::InstrumentDefMsg v1_def{};
+  v1_def.hd.rtype = RType::InstrumentDef;
+  v1_def.hd.length = sizeof(v1::InstrumentDefMsg) / RecordHeader::kLengthMultiplier;
+  Record rec{&v1_def.hd};
+
+  ASSERT_TRUE(rec.Holds<InstrumentDefMsg>());
+  EXPECT_THROW(rec.Get<InstrumentDefMsg>(), InvalidArgumentError);
+  EXPECT_EQ(&rec.Get<v1::InstrumentDefMsg>(), &v1_def);
 }
 }  // namespace databento::tests

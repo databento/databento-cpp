@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.72.1 - Upcoming
+
+### Bug fixes
+- Fixed `Record::Get()` and `Record::GetIf()` reading past a record shorter than the
+  requested type, such as a DBN version 1 definition. `Get()` now throws and `GetIf()`
+  aborts, matching `RecordRef::try_get()` and `RecordRef::get()` in Rust
+- Fixed a use after free when moving a started `LiveBlocking` client with Zstd
+  compression
+- Fixed `Resubscribe()` replaying subscriptions and unsubscriptions out of order when
+  retried after a failure. It no longer overwrites `sent_at`
+
 ## 0.72.0 - 2026-12-22
 
 ### Enhancements
