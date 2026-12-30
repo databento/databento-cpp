@@ -56,9 +56,10 @@ class V4RecordTests : public testing::Test {
     const auto trade_id = Layout().OffsetOf(RType::Cmbp1, fields::kTradeId);
     ASSERT_TRUE(trade_id.has_value());
     std::memcpy(Bytes() + trade_id->Offset(), &kTradeId, sizeof(kTradeId));
-    const auto sale_condition = Layout().OffsetOf(RType::Cmbp1, fields::kSaleCondition);
-    ASSERT_TRUE(sale_condition.has_value());
-    Bytes()[sale_condition->Offset()] = std::byte{'I'};
+    const auto trade_condition =
+        Layout().OffsetOf(RType::Cmbp1, fields::kTradeCondition);
+    ASSERT_TRUE(trade_condition.has_value());
+    Bytes()[trade_condition->Offset()] = std::byte{'I'};
   }
 
   const LayoutIndex& Layout() const { return metadata_.layout->Index(); }
@@ -89,7 +90,7 @@ TEST_F(V4RecordTests, TestReadsBaseAndExtensionFields) {
   EXPECT_EQ(rec.Field(fields::kTsRecv), kTsRecv);
   EXPECT_EQ(rec.Field(fields::kAction), Action::Trade);
   EXPECT_EQ(rec.Field(fields::kTradeId), kTradeId);
-  EXPECT_EQ(rec.Field(fields::kSaleCondition), 'I');
+  EXPECT_EQ(rec.Field(fields::kTradeCondition), 'I');
 
   const auto offset = Layout().OffsetOf(RType::Cmbp1, fields::kTradeId);
   ASSERT_TRUE(offset.has_value());
@@ -114,7 +115,7 @@ TEST_F(V4RecordTests, TestFieldDeclaredWithAnotherType) {
   EXPECT_FALSE(rec.Field(fields::kInstrumentIdV1).has_value());
   EXPECT_FALSE(rec.Field(Field<std::uint64_t>{fields::kTradeId.id}).has_value());
   EXPECT_FALSE(
-      rec.Field(Field<std::array<char, 4>>{fields::kSaleCondition.id}).has_value());
+      rec.Field(Field<std::array<char, 4>>{fields::kTradeCondition.id}).has_value());
   EXPECT_FALSE(Layout().OffsetOf(RType::Cmbp1, fields::kInstrumentIdV1).has_value());
 }
 
@@ -152,7 +153,7 @@ TEST_F(V4RecordTests, TestToOwnedAfterSourceOverwritten) {
   EXPECT_EQ(rec.Header().instrument_id, 5'482);
   EXPECT_EQ(rec.Get<Cmbp1Msg>().price, 3'720'500'000'000);
   EXPECT_EQ(rec.Field(fields::kTradeId), kTradeId);
-  EXPECT_EQ(rec.Field(fields::kSaleCondition), 'I');
+  EXPECT_EQ(rec.Field(fields::kTradeCondition), 'I');
 }
 
 TEST(V4RecordBufTests, TestToOwnedOutlivesStreamLayout) {
@@ -165,7 +166,7 @@ TEST(V4RecordBufTests, TestToOwnedOutlivesStreamLayout) {
     owned = trade->ToOwned();
   }
   EXPECT_EQ(owned->View().Field(fields::kTradeId), kTradeId);
-  EXPECT_EQ(owned->View().Field(fields::kSaleCondition), 'I');
+  EXPECT_EQ(owned->View().Field(fields::kTradeCondition), 'I');
 }
 
 template <typename T, typename = void>

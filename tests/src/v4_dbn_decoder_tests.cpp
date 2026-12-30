@@ -347,9 +347,9 @@ TEST(V4DbnDecoderTests, TestOpraCmbp1ExtensionFields) {
   const auto& layout = store.GetMetadata().layout;
   ASSERT_TRUE(layout.has_value());
   const auto trade_id = layout->OffsetOf(RType::Cmbp1, fields::kTradeId);
-  const auto sale_condition = layout->OffsetOf(RType::Cmbp1, fields::kSaleCondition);
+  const auto trade_condition = layout->OffsetOf(RType::Cmbp1, fields::kTradeCondition);
   ASSERT_TRUE(trade_id.has_value());
-  ASSERT_TRUE(sale_condition.has_value());
+  ASSERT_TRUE(trade_condition.has_value());
   EXPECT_TRUE(trade_id->IsExtension());
   EXPECT_EQ(trade_id->Offset(), sizeof(Cmbp1Msg));
   EXPECT_FALSE(layout->OffsetOf(RType::Cmbp1, fields::kPrice)->IsExtension());
@@ -360,8 +360,8 @@ TEST(V4DbnDecoderTests, TestOpraCmbp1ExtensionFields) {
   ASSERT_NE(quote, nullptr);
   EXPECT_EQ(quote->Get<Cmbp1Msg>().action, Action::Add);
   EXPECT_EQ(quote->FieldAt(*trade_id), 0);
-  EXPECT_EQ(quote->Field(fields::kSaleCondition), '\0');
-  EXPECT_EQ(quote->FieldAt(*sale_condition), '\0');
+  EXPECT_EQ(quote->Field(fields::kTradeCondition), '\0');
+  EXPECT_EQ(quote->FieldAt(*trade_condition), '\0');
   EXPECT_FALSE(quote->Field(fields::kTsOut).has_value());
 
   const auto* trade = store.NextRecord();
@@ -371,7 +371,7 @@ TEST(V4DbnDecoderTests, TestOpraCmbp1ExtensionFields) {
   ExpectPrice(*trade, fields::kPrice, trade_msg.price);
   EXPECT_EQ(trade->FieldAt(*trade_id), 4'118'203);
   EXPECT_EQ(trade->FieldAt(layout->OffsetsOf(fields::kTradeId)), 4'118'203);
-  EXPECT_EQ(trade->FieldAt(*sale_condition), 'I');
+  EXPECT_EQ(trade->FieldAt(*trade_condition), 'I');
   EXPECT_EQ(store.NextRecord(), nullptr);
 }
 

@@ -382,8 +382,8 @@ inline constexpr Field<TimeDeltaNanos> kTsInDelta{0x17};
 inline constexpr Field<std::uint32_t> kSequence{0x18};
 // Field ID for `order_id`.
 inline constexpr Field<std::uint64_t> kOrderId{0x19};
-// Field ID for `sale_condition`.
-inline constexpr Field<EnumChar> kSaleCondition{0x1A};
+// Field ID for `trade_condition`.
+inline constexpr Field<EnumChar> kTradeCondition{0x1A};
 // Field ID for `channel_id`.
 inline constexpr Field<std::uint8_t> kChannelId{0x1B};
 // Field ID for `bid_px`.
@@ -687,7 +687,7 @@ void ForEachField(F&& f) {
   f(kTsInDelta);
   f(kSequence);
   f(kOrderId);
-  f(kSaleCondition);
+  f(kTradeCondition);
   f(kChannelId);
   f(kBidPx);
   f(kAskPx);
